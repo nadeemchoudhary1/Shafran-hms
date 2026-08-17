@@ -23,8 +23,17 @@ export function useActions() {
     updatePatient(patientId, updates) {
       dispatch({ type: 'UPDATE_PATIENT', payload: { patientId, updates, by: by() } })
     },
+    registerPatientAccount(patientForm, accountForm) {
+      dispatch({ type: 'REGISTER_PATIENT_ACCOUNT', payload: { patientForm, accountForm } })
+    },
+    linkPatientAccount(patientId, accountForm) {
+      dispatch({ type: 'LINK_PATIENT_ACCOUNT', payload: { patientId, accountForm } })
+    },
     createAppointment(form) {
       dispatch({ type: 'CREATE_APPOINTMENT', payload: { form, by: by() } })
+    },
+    rescheduleAppointment(appointmentId, date, time) {
+      dispatch({ type: 'RESCHEDULE_APPOINTMENT', payload: { appointmentId, date, time, by: by() } })
     },
     updateAppointmentStatus(appointmentId, status) {
       dispatch({ type: 'UPDATE_APPOINTMENT_STATUS', payload: { appointmentId, status, by: by() } })
@@ -46,6 +55,9 @@ export function useActions() {
     },
     issueMedicine(prescriptionId, items) {
       dispatch({ type: 'ISSUE_MEDICINE', payload: { prescriptionId, items, by: by() } })
+    },
+    addInventoryStock(form) {
+      dispatch({ type: 'ADD_INVENTORY_STOCK', payload: { form, by: by() } })
     },
     createTask(form) {
       dispatch({ type: 'CREATE_TASK', payload: { form, by: by() } })

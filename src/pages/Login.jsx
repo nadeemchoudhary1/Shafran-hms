@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../demo/store/AuthContext.jsx'
 import { users } from '../demo/data/users.js'
@@ -13,10 +13,13 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
 
-  if (currentUser) {
-    navigate(ROLE_HOME[currentUser.role], { replace: true })
-    return null
-  }
+  // Navigating during render (rather than in an effect) can silently fail to
+  // commit on a hard navigation to /login while already authenticated.
+  useEffect(() => {
+    if (currentUser) navigate(ROLE_HOME[currentUser.role], { replace: true })
+  }, [currentUser])
+
+  if (currentUser) return null
 
   function handleSubmit(e) {
     e.preventDefault()
@@ -60,14 +63,15 @@ export default function Login() {
           <p className="text-sm text-muted mb-6">Access your hospital workspace.</p>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <Field label="Email address" required>
-              <Input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@shafran-demo.com" autoComplete="username" />
+            <Field label="Email / Phone" required>
+              <Input type="text" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@shafran-demo.com or +992 ..." autoComplete="username" />
             </Field>
             <Field label="Password" required>
               <Input type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
             </Field>
             {error && <p className="text-sm text-danger">{error}</p>}
-            <Button type="submit" className="w-full mt-1">Sign in</Button>
+            <Button type="submit" className="w-full mt-1">Login</Button>
+            <Button type="button" variant="secondary" className="w-full" onClick={() => navigate('/register')}>Create Patient Account</Button>
           </form>
 
           <div className="mt-7 pt-6 border-t border-borderc">

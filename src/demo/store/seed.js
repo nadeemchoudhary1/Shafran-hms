@@ -11,74 +11,178 @@ function addDays(days, hh = 9, mm = 0) {
 
 // Builds a fresh initial demo state, anchored to "today" so the countdown /
 // waiting-time / dashboard-date features always feel live. See blueprint §10, §32.
+//
+// Arman Karim (SH-000001) is the primary demo patient: 6 visits spanning an
+// oncology treatment course (Initial Consultation → Follow-up → Lab Review →
+// Treatment Review → Follow-up → today's Current Visit), each one a full
+// appointment → consultation → lab → prescription → medicine-issue chain.
+// See blueprint §33/§34.
 export function buildSeedState() {
   const patients = initialPatients
 
   const appointments = [
-    // --- Historical, already-completed visit for the primary patient ---
+    // ===== Arman Karim (SH-000001) — 6-visit oncology treatment course =====
     {
       id: 'APT-000001', patientId: 'SH-000001', doctorId: 'U-DOC-1', department: 'Oncology',
-      date: addDays(-6, 10, 0).slice(0, 10), time: '10:00', status: 'Completed',
-      reason: 'Follow-up consultation', createdBy: 'U-RECEP-1', createdAt: addDays(-7, 9, 0),
+      date: addDays(-42, 10, 0).slice(0, 10), time: '10:00', status: 'Completed', visitType: 'Initial Consultation',
+      reason: 'New diagnosis — initial oncology consultation', createdBy: 'U-RECEP-1', createdAt: addDays(-43, 9, 0),
     },
-    // --- Today's live appointment for the primary patient (drives the countdown demo) ---
     {
       id: 'APT-000002', patientId: 'SH-000001', doctorId: 'U-DOC-1', department: 'Oncology',
-      date: addDays(0, 10, 30).slice(0, 10), time: '10:30', status: 'Confirmed',
+      date: addDays(-35, 10, 0).slice(0, 10), time: '10:00', status: 'Completed', visitType: 'Follow-up',
+      reason: 'Chemotherapy cycle 2 follow-up', createdBy: 'U-RECEP-1', createdAt: addDays(-42, 11, 0),
+    },
+    {
+      id: 'APT-000003', patientId: 'SH-000001', doctorId: 'U-DOC-1', department: 'Oncology',
+      date: addDays(-28, 10, 0).slice(0, 10), time: '10:00', status: 'Completed', visitType: 'Lab Review',
+      reason: 'Tumour marker lab review', createdBy: 'U-RECEP-1', createdAt: addDays(-35, 11, 0),
+    },
+    {
+      id: 'APT-000004', patientId: 'SH-000001', doctorId: 'U-DOC-1', department: 'Oncology',
+      date: addDays(-21, 10, 0).slice(0, 10), time: '10:00', status: 'Completed', visitType: 'Treatment Review',
+      reason: 'Treatment review — start hormone therapy', createdBy: 'U-RECEP-1', createdAt: addDays(-28, 11, 0),
+    },
+    {
+      id: 'APT-000005', patientId: 'SH-000001', doctorId: 'U-DOC-1', department: 'Oncology',
+      date: addDays(-6, 10, 0).slice(0, 10), time: '10:00', status: 'Completed', visitType: 'Follow-up',
+      reason: 'Follow-up consultation', createdBy: 'U-RECEP-1', createdAt: addDays(-7, 9, 0),
+    },
+    // --- Today's live appointment (drives the countdown demo) ---
+    {
+      id: 'APT-000006', patientId: 'SH-000001', doctorId: 'U-DOC-1', department: 'Oncology',
+      date: addDays(0, 10, 30).slice(0, 10), time: '10:30', status: 'Confirmed', visitType: 'Current Visit',
       reason: 'Chemotherapy review', createdBy: 'U-RECEP-1', createdAt: addDays(-2, 9, 0),
       scheduledAt: addDays(0, 10, 30),
     },
-    // --- A few more, to populate reception/doctor/admin lists realistically ---
+    // ===== A few more, to populate reception/doctor/admin lists realistically =====
     {
-      id: 'APT-000003', patientId: 'SH-000002', doctorId: 'U-DOC-2', department: 'Cardiology',
+      id: 'APT-000007', patientId: 'SH-000002', doctorId: 'U-DOC-2', department: 'Cardiology',
       date: addDays(0, 9, 0).slice(0, 10), time: '09:00', status: 'Waiting',
       reason: 'Chest pain review', createdBy: 'U-RECEP-1', createdAt: addDays(-1, 9, 0),
       scheduledAt: addDays(0, 9, 0),
     },
     {
-      id: 'APT-000004', patientId: 'SH-000003', doctorId: 'U-DOC-3', department: 'General Medicine',
+      id: 'APT-000008', patientId: 'SH-000003', doctorId: 'U-DOC-3', department: 'General Medicine',
       date: addDays(0, 11, 15).slice(0, 10), time: '11:15', status: 'Requested',
       reason: 'General check-up', createdBy: 'U-RECEP-1', createdAt: addDays(0, 8, 0),
       scheduledAt: addDays(0, 11, 15),
     },
     {
-      id: 'APT-000005', patientId: 'SH-000004', doctorId: 'U-DOC-4', department: 'Pediatrics',
+      id: 'APT-000009', patientId: 'SH-000004', doctorId: 'U-DOC-4', department: 'Pediatrics',
       date: addDays(1, 9, 30).slice(0, 10), time: '09:30', status: 'Confirmed',
       reason: 'Vaccination review', createdBy: 'U-RECEP-1', createdAt: addDays(-1, 12, 0),
       scheduledAt: addDays(1, 9, 30),
     },
     {
-      id: 'APT-000006', patientId: 'SH-000005', doctorId: 'U-DOC-1', department: 'Oncology',
+      id: 'APT-000010', patientId: 'SH-000005', doctorId: 'U-DOC-1', department: 'Oncology',
       date: addDays(-1, 15, 0).slice(0, 10), time: '15:00', status: 'No-show',
       reason: 'Routine screening', createdBy: 'U-RECEP-1', createdAt: addDays(-3, 9, 0),
     },
     {
-      id: 'APT-000007', patientId: 'SH-000006', doctorId: 'U-DOC-2', department: 'Cardiology',
+      id: 'APT-000011', patientId: 'SH-000006', doctorId: 'U-DOC-2', department: 'Cardiology',
       date: addDays(0, 14, 0).slice(0, 10), time: '14:00', status: 'Confirmed',
       reason: 'ECG review', createdBy: 'U-RECEP-1', createdAt: addDays(0, 8, 30),
       scheduledAt: addDays(0, 14, 0),
+    },
+    {
+      id: 'APT-000012', patientId: 'SH-000007', doctorId: 'U-DOC-3', department: 'General Medicine',
+      date: addDays(2, 10, 0).slice(0, 10), time: '10:00', status: 'Requested',
+      reason: 'Persistent cough', createdBy: 'U-RECEP-1', createdAt: addDays(0, 9, 30),
+      scheduledAt: addDays(2, 10, 0),
+    },
+    {
+      id: 'APT-000013', patientId: 'SH-000008', doctorId: 'U-DOC-4', department: 'Pediatrics',
+      date: addDays(0, 16, 0).slice(0, 10), time: '16:00', status: 'Completed',
+      reason: 'Growth check-up', createdBy: 'U-RECEP-1', createdAt: addDays(-4, 9, 0),
     },
   ]
 
   const consultations = [
     {
       id: 'CON-000001', patientId: 'SH-000001', appointmentId: 'APT-000001', doctorId: 'U-DOC-1',
-      chiefComplaint: 'Fatigue and reduced appetite since last cycle.',
-      history: 'Stage II breast cancer, on adjuvant chemotherapy, cycle 4 of 6.',
-      examination: 'Alert, oriented. Mild pallor. No lymphadenopathy. Chest clear.',
-      diagnosis: 'Chemotherapy-related fatigue, mild anaemia suspected.',
+      chiefComplaint: 'New breast lump found on self-examination, referred by GP.',
+      history: 'No prior malignancy. Family history of breast cancer (mother).',
+      examination: '2.5cm firm mass, upper outer left breast. No axillary lymphadenopathy.',
+      diagnosis: 'Stage II breast cancer (T2N1M0), ER+/HER2-.',
       investigationAdvised: 'CBC',
-      treatmentPlan: 'Continue current chemotherapy protocol. Monitor CBC before next cycle.',
-      advice: 'Increase fluid intake, iron-rich diet, rest between cycles.',
+      treatmentPlan: 'Start neoadjuvant chemotherapy protocol AC-T, cycle 1 today.',
+      advice: 'Discussed chemotherapy side effects and supportive care plan.',
+      followUpDate: addDays(-35, 10, 0).slice(0, 10),
+      referral: '', notes: 'Patient counselled and consented to treatment plan.',
+      status: 'Completed', treatmentResponse: 'Initial',
+      createdAt: addDays(-42, 10, 20), updatedAt: addDays(-42, 10, 45),
+    },
+    {
+      id: 'CON-000002', patientId: 'SH-000001', appointmentId: 'APT-000002', doctorId: 'U-DOC-1',
+      chiefComplaint: 'Mild nausea after cycle 1, otherwise tolerating well.',
+      history: 'Completed chemotherapy cycle 1 without major complications.',
+      examination: 'Alert, well-nourished. No pallor. Chest clear.',
+      diagnosis: 'On track with AC-T protocol; proceeding to cycle 2.',
+      investigationAdvised: '',
+      treatmentPlan: 'Proceed with chemotherapy cycle 2. Continue antiemetic support.',
+      advice: 'Small frequent meals, continue iron-rich diet.',
+      followUpDate: addDays(-28, 10, 0).slice(0, 10),
+      referral: '', notes: 'Good tolerance of treatment so far.',
+      status: 'Completed', treatmentResponse: 'Improving',
+      createdAt: addDays(-35, 10, 15), updatedAt: addDays(-35, 10, 40),
+    },
+    {
+      id: 'CON-000003', patientId: 'SH-000001', appointmentId: 'APT-000003', doctorId: 'U-DOC-1',
+      chiefComplaint: 'Routine review of tumour marker trend before cycle 3.',
+      history: 'Two chemotherapy cycles completed. Reports reduced lump size.',
+      examination: 'Mass now approx. 1.8cm, softer on palpation.',
+      diagnosis: 'Partial response to neoadjuvant chemotherapy — tumour marker trending down.',
+      investigationAdvised: 'Tumour Marker Panel (CA 15-3)',
+      treatmentPlan: 'Continue chemotherapy cycle 3 as planned.',
+      advice: 'Continue current supportive care regimen.',
+      followUpDate: addDays(-21, 10, 0).slice(0, 10),
+      referral: '', notes: 'Encouraging early response.',
+      status: 'Completed', treatmentResponse: 'Improving',
+      createdAt: addDays(-28, 10, 10), updatedAt: addDays(-28, 11, 30),
+    },
+    {
+      id: 'CON-000004', patientId: 'SH-000001', appointmentId: 'APT-000004', doctorId: 'U-DOC-1',
+      chiefComplaint: 'Review ahead of starting adjuvant hormone therapy.',
+      history: 'Completed chemotherapy course. ER+ receptor status confirmed on biopsy.',
+      examination: 'Residual mass 1.0cm. No new findings.',
+      diagnosis: 'Good response to chemotherapy; proceeding to hormone therapy phase.',
+      investigationAdvised: '',
+      treatmentPlan: 'Start Tamoxifen 20mg daily for adjuvant hormone therapy.',
+      advice: 'Discussed long-term hormone therapy side effects and adherence.',
+      followUpDate: addDays(-6, 10, 0).slice(0, 10),
+      referral: '', notes: 'Patient agreeable to hormone therapy plan.',
+      status: 'Completed', treatmentResponse: 'Stable',
+      createdAt: addDays(-21, 10, 5), updatedAt: addDays(-21, 10, 35),
+    },
+    {
+      id: 'CON-000005', patientId: 'SH-000001', appointmentId: 'APT-000005', doctorId: 'U-DOC-1',
+      chiefComplaint: 'Fatigue and reduced appetite since starting Tamoxifen.',
+      history: 'On Tamoxifen 20mg daily for 2 weeks. Otherwise stable.',
+      examination: 'Alert, oriented. Mild pallor. No lymphadenopathy. Chest clear.',
+      diagnosis: 'Tamoxifen-related fatigue, mild anaemia suspected.',
+      investigationAdvised: 'CBC',
+      treatmentPlan: 'Continue Tamoxifen. Monitor CBC. Repeat antiemetic support as needed.',
+      advice: 'Increase fluid intake, iron-rich diet, rest as needed.',
       followUpDate: addDays(0, 10, 30).slice(0, 10),
-      referral: '', notes: 'Patient tolerating treatment reasonably well.',
-      status: 'Completed', createdAt: addDays(-6, 10, 20), updatedAt: addDays(-6, 10, 45),
+      referral: '', notes: 'Patient tolerating treatment reasonably well overall.',
+      status: 'Completed', treatmentResponse: 'Needs Review',
+      createdAt: addDays(-6, 10, 20), updatedAt: addDays(-6, 10, 45),
     },
   ]
 
   const labOrders = [
     {
       id: 'LAB-000001', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000001',
+      test: 'CBC', priority: 'Routine', notes: 'Baseline CBC before starting chemotherapy.',
+      status: 'Verified', createdAt: addDays(-42, 10, 46), notifiedLab: true,
+    },
+    {
+      id: 'LAB-000002', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000003',
+      test: 'Tumour Marker Panel (CA 15-3)', priority: 'Routine', notes: 'Track response to neoadjuvant chemotherapy.',
+      status: 'Verified', createdAt: addDays(-28, 11, 31), notifiedLab: true,
+    },
+    {
+      id: 'LAB-000003', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000005',
       test: 'CBC', priority: 'Routine', notes: 'Repeat CBC after consultation.',
       status: 'Verified', createdAt: addDays(-6, 10, 46), notifiedLab: true,
     },
@@ -87,10 +191,28 @@ export function buildSeedState() {
   const labReports = [
     {
       id: 'REP-000001', labOrderId: 'LAB-000001', patientId: 'SH-000001', test: 'CBC',
+      sampleDate: addDays(-42, 11, 15).slice(0, 10),
+      result: 'Hb 13.2 g/dL, WBC 6.8 x10^9/L, Platelets 260 x10^9/L',
+      referenceRange: 'Hb 12–16 g/dL, WBC 4–11 x10^9/L, Platelets 150–400 x10^9/L',
+      remarks: 'Baseline values within normal limits.',
+      technician: 'Karim Boronov', verifier: 'Karim Boronov',
+      status: 'Verified', createdAt: addDays(-42, 13, 0), verifiedAt: addDays(-42, 14, 0),
+    },
+    {
+      id: 'REP-000002', labOrderId: 'LAB-000002', patientId: 'SH-000001', test: 'Tumour Marker Panel (CA 15-3)',
+      sampleDate: addDays(-28, 12, 0).slice(0, 10),
+      result: 'CA 15-3: 22 U/mL (down from 34 U/mL at diagnosis)',
+      referenceRange: 'Normal: < 30 U/mL',
+      remarks: 'Downward trend consistent with treatment response.',
+      technician: 'Karim Boronov', verifier: 'Karim Boronov',
+      status: 'Verified', createdAt: addDays(-28, 14, 0), verifiedAt: addDays(-28, 15, 0),
+    },
+    {
+      id: 'REP-000003', labOrderId: 'LAB-000003', patientId: 'SH-000001', test: 'CBC',
       sampleDate: addDays(-6, 11, 15).slice(0, 10),
       result: 'Hb 10.8 g/dL, WBC 5.2 x10^9/L, Platelets 210 x10^9/L',
       referenceRange: 'Hb 12–16 g/dL, WBC 4–11 x10^9/L, Platelets 150–400 x10^9/L',
-      remarks: 'Mild anaemia, consistent with chemotherapy. No neutropenia.',
+      remarks: 'Mild anaemia, consistent with ongoing treatment. No neutropenia.',
       technician: 'Karim Boronov', verifier: 'Karim Boronov',
       status: 'Verified', createdAt: addDays(-6, 13, 0), verifiedAt: addDays(-6, 14, 0),
     },
@@ -103,6 +225,21 @@ export function buildSeedState() {
         { id: 'PXM-1', medicineId: 'MED-006', name: 'Ondansetron', dose: '8 mg', frequency: '2 times daily', duration: '5 days', quantity: 10, instructions: 'Before meals, for nausea' },
         { id: 'PXM-2', medicineId: 'MED-001', name: 'Paracetamol', dose: '500 mg', frequency: '3 times daily', duration: '5 days', quantity: 15, instructions: 'After food, for fever/pain' },
       ],
+      status: 'Issued', createdAt: addDays(-42, 10, 50), notifiedPharmacy: true,
+    },
+    {
+      id: 'RX-000002', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000004',
+      medicines: [
+        { id: 'PXM-3', medicineId: 'MED-007', name: 'Tamoxifen', dose: '20 mg', frequency: 'Once daily', duration: '30 days', quantity: 20, instructions: 'Same time every day, long-term hormone therapy' },
+      ],
+      status: 'Issued', createdAt: addDays(-21, 10, 40), notifiedPharmacy: true,
+    },
+    {
+      id: 'RX-000003', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000005',
+      medicines: [
+        { id: 'PXM-4', medicineId: 'MED-006', name: 'Ondansetron', dose: '8 mg', frequency: '2 times daily', duration: '5 days', quantity: 10, instructions: 'Before meals, for nausea' },
+        { id: 'PXM-5', medicineId: 'MED-001', name: 'Paracetamol', dose: '500 mg', frequency: '3 times daily', duration: '5 days', quantity: 15, instructions: 'After food, for fever/pain' },
+      ],
       status: 'Issued', createdAt: addDays(-6, 10, 50), notifiedPharmacy: true,
     },
   ]
@@ -110,6 +247,21 @@ export function buildSeedState() {
   const medicineIssues = [
     {
       id: 'ISS-000001', prescriptionId: 'RX-000001', patientId: 'SH-000001',
+      items: [
+        { medicineId: 'MED-006', name: 'Ondansetron', batch: 'OND-2408', quantity: 10 },
+        { medicineId: 'MED-001', name: 'Paracetamol', batch: 'PCM-2410', quantity: 15 },
+      ],
+      issuedBy: 'U-PHARM-1', issuedAt: addDays(-42, 16, 0),
+    },
+    {
+      id: 'ISS-000002', prescriptionId: 'RX-000002', patientId: 'SH-000001',
+      items: [
+        { medicineId: 'MED-007', name: 'Tamoxifen', batch: 'TMX-2402', quantity: 20 },
+      ],
+      issuedBy: 'U-PHARM-1', issuedAt: addDays(-21, 15, 30),
+    },
+    {
+      id: 'ISS-000003', prescriptionId: 'RX-000003', patientId: 'SH-000001',
       items: [
         { medicineId: 'MED-006', name: 'Ondansetron', batch: 'OND-2408', quantity: 10 },
         { medicineId: 'MED-001', name: 'Paracetamol', batch: 'PCM-2410', quantity: 15 },
@@ -150,20 +302,43 @@ export function buildSeedState() {
   ]
 
   const auditLogs = [
-    { id: 'AUD-000001', action: 'Patient Created', entity: 'Patient', entityId: 'SH-000001', by: 'Nilufar Qodirova', byRole: 'receptionist', at: '2026-08-10T08:40:00Z' },
-    { id: 'AUD-000002', action: 'Appointment Created', entity: 'Appointment', entityId: 'APT-000001', by: 'Nilufar Qodirova', byRole: 'receptionist', at: addDays(-7, 9, 0) },
-    { id: 'AUD-000003', action: 'Consultation Added', entity: 'Consultation', entityId: 'CON-000001', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-6, 10, 45) },
-    { id: 'AUD-000004', action: 'Lab Order Created', entity: 'LabOrder', entityId: 'LAB-000001', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-6, 10, 46) },
-    { id: 'AUD-000005', action: 'Lab Report Verified', entity: 'LabReport', entityId: 'REP-000001', by: 'Karim Boronov', byRole: 'lab', at: addDays(-6, 14, 0) },
-    { id: 'AUD-000006', action: 'Prescription Created', entity: 'Prescription', entityId: 'RX-000001', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-6, 10, 50) },
-    { id: 'AUD-000007', action: 'Medicine Issued', entity: 'Prescription', entityId: 'RX-000001', by: 'Dilnoza Yusupova', byRole: 'pharmacist', at: addDays(-6, 16, 0) },
-    { id: 'AUD-000008', action: 'Patient Created', entity: 'Patient', entityId: 'SH-000006', by: 'Nilufar Qodirova', byRole: 'receptionist', at: addDays(0, 8, 30) },
+    { id: 'AUD-000001', action: 'Patient Created', entity: 'Patient', entityId: 'SH-000001', by: 'Nilufar Qodirova', byRole: 'receptionist', at: addDays(-43, 8, 40) },
+    { id: 'AUD-000002', action: 'Appointment Created', entity: 'Appointment', entityId: 'APT-000001', by: 'Nilufar Qodirova', byRole: 'receptionist', at: addDays(-43, 9, 0) },
+    { id: 'AUD-000003', action: 'Consultation Completed', entity: 'Consultation', entityId: 'CON-000001', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-42, 10, 45) },
+    { id: 'AUD-000004', action: 'Lab Order Created', entity: 'LabOrder', entityId: 'LAB-000001', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-42, 10, 46) },
+    { id: 'AUD-000005', action: 'Lab Report Verified', entity: 'LabReport', entityId: 'REP-000001', by: 'Karim Boronov', byRole: 'lab', at: addDays(-42, 14, 0) },
+    { id: 'AUD-000006', action: 'Prescription Created', entity: 'Prescription', entityId: 'RX-000001', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-42, 10, 50) },
+    { id: 'AUD-000007', action: 'Medicine Issued', entity: 'Prescription', entityId: 'RX-000001', by: 'Dilnoza Yusupova', byRole: 'pharmacist', at: addDays(-42, 16, 0) },
+    { id: 'AUD-000008', action: 'Consultation Completed', entity: 'Consultation', entityId: 'CON-000002', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-35, 10, 40) },
+    { id: 'AUD-000009', action: 'Consultation Completed', entity: 'Consultation', entityId: 'CON-000003', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-28, 11, 30) },
+    { id: 'AUD-000010', action: 'Lab Order Created', entity: 'LabOrder', entityId: 'LAB-000002', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-28, 11, 31) },
+    { id: 'AUD-000011', action: 'Lab Report Verified', entity: 'LabReport', entityId: 'REP-000002', by: 'Karim Boronov', byRole: 'lab', at: addDays(-28, 15, 0) },
+    { id: 'AUD-000012', action: 'Consultation Completed', entity: 'Consultation', entityId: 'CON-000004', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-21, 10, 35) },
+    { id: 'AUD-000013', action: 'Prescription Created', entity: 'Prescription', entityId: 'RX-000002', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-21, 10, 40) },
+    { id: 'AUD-000014', action: 'Medicine Issued', entity: 'Prescription', entityId: 'RX-000002', by: 'Dilnoza Yusupova', byRole: 'pharmacist', at: addDays(-21, 15, 30) },
+    { id: 'AUD-000015', action: 'Consultation Completed', entity: 'Consultation', entityId: 'CON-000005', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-6, 10, 45) },
+    { id: 'AUD-000016', action: 'Lab Order Created', entity: 'LabOrder', entityId: 'LAB-000003', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-6, 10, 46) },
+    { id: 'AUD-000017', action: 'Lab Report Verified', entity: 'LabReport', entityId: 'REP-000003', by: 'Karim Boronov', byRole: 'lab', at: addDays(-6, 14, 0) },
+    { id: 'AUD-000018', action: 'Prescription Created', entity: 'Prescription', entityId: 'RX-000003', by: 'Dr. Ahmed Rahman', byRole: 'doctor', at: addDays(-6, 10, 50) },
+    { id: 'AUD-000019', action: 'Medicine Issued', entity: 'Prescription', entityId: 'RX-000003', by: 'Dilnoza Yusupova', byRole: 'pharmacist', at: addDays(-6, 16, 0) },
+    { id: 'AUD-000020', action: 'Patient Created', entity: 'Patient', entityId: 'SH-000006', by: 'Nilufar Qodirova', byRole: 'receptionist', at: addDays(0, 8, 30) },
+  ]
+
+  const inventoryTransactions = [
+    { id: 'TXN-000001', medicineId: 'MED-002', medicine: 'Amoxicillin', batch: 'AMX-2401', type: 'Stock Added', quantity: 38, previousStock: 0, newStock: 38, performedBy: 'U-PHARM-1', patientId: null, at: addDays(-90, 9, 0) },
+    { id: 'TXN-000002', medicineId: 'MED-006', medicine: 'Ondansetron', batch: 'OND-2408', type: 'Medicine Issued', quantity: -10, previousStock: 110, newStock: 100, performedBy: 'U-PHARM-1', patientId: 'SH-000001', at: addDays(-42, 16, 0) },
+    { id: 'TXN-000003', medicineId: 'MED-001', medicine: 'Paracetamol', batch: 'PCM-2410', type: 'Medicine Issued', quantity: -15, previousStock: 450, newStock: 435, performedBy: 'U-PHARM-1', patientId: 'SH-000001', at: addDays(-42, 16, 0) },
+    { id: 'TXN-000004', medicineId: 'MED-007', medicine: 'Tamoxifen', batch: 'TMX-2402', type: 'Medicine Issued', quantity: -20, previousStock: 80, newStock: 60, performedBy: 'U-PHARM-1', patientId: 'SH-000001', at: addDays(-21, 15, 30) },
+    { id: 'TXN-000005', medicineId: 'MED-004', medicine: 'Metformin', batch: 'MET-2312', type: 'Expired', quantity: -5, previousStock: 20, newStock: 15, performedBy: 'U-PHARM-1', patientId: null, at: addDays(-10, 9, 0) },
+    { id: 'TXN-000006', medicineId: 'MED-006', medicine: 'Ondansetron', batch: 'OND-2408', type: 'Medicine Issued', quantity: -10, previousStock: 100, newStock: 90, performedBy: 'U-PHARM-1', patientId: 'SH-000001', at: addDays(-6, 16, 0) },
+    { id: 'TXN-000007', medicineId: 'MED-001', medicine: 'Paracetamol', batch: 'PCM-2410', type: 'Medicine Issued', quantity: -15, previousStock: 435, newStock: 420, performedBy: 'U-PHARM-1', patientId: 'SH-000001', at: addDays(-6, 16, 0) },
   ]
 
   return {
     patients, doctors: allDoctors, appointments, consultations,
     labOrders, labReports, prescriptions, medicineIssues,
-    inventory: initialInventory, tasks, notifications, auditLogs,
-    counter: 6, // last used patient/mrn sequence number
+    inventory: initialInventory, inventoryTransactions, tasks, notifications, auditLogs,
+    accounts: [], // dynamically-created patient login accounts — see blueprint §5
+    counter: 8, // last used patient/mrn sequence number
   }
 }

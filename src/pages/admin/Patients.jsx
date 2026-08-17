@@ -6,6 +6,7 @@ import SearchInput from '../../components/SearchInput.jsx'
 import Badge from '../../components/Badge.jsx'
 import { useActions } from '../../demo/store/actions.js'
 import { formatDate } from '../../utils/dates.js'
+import { buildVisits } from '../../utils/visits.js'
 
 export default function AdminPatients() {
   const { state } = useActions()
@@ -36,6 +37,7 @@ export default function AdminPatients() {
             { key: 'gender', label: 'Gender' },
             { key: 'department', label: 'Department' },
             { key: 'doctor', label: 'Doctor', render: r => state.doctors.find(d => d.id === r.doctorId)?.name },
+            { key: 'visits', label: 'Total Visits', render: r => buildVisits(state, r.id).length },
             { key: 'registeredAt', label: 'Registration Date', render: r => formatDate(r.registeredAt) },
             { key: 'currentStatus', label: 'Current Status', render: r => <Badge status={currentStatus(r.id)} /> },
           ]}

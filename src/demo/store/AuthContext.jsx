@@ -1,10 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { users } from '../data/users.js'
+import { useStore } from './StoreContext.jsx'
 
 const AuthContext = createContext(null)
 const SESSION_KEY = 'shafran-demo-session'
 
 export function AuthProvider({ children }) {
+  const { state } = useStore()
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const raw = localStorage.getItem(SESSION_KEY)
@@ -19,9 +21,15 @@ export function AuthProvider({ children }) {
     else localStorage.removeItem(SESSION_KEY)
   }, [currentUser])
 
-  function login(email, password) {
-    const match = users.find(u => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password)
-    if (!match) return { ok: false, error: 'Invalid email or password. Check the demo credentials below.' }
+  // Accepts either an email or a phone number — patients who self-register
+  // may not remember which one they used. Static `users` covers seeded staff
+  // + the one demo patient; `state.accounts` covers self-registered patients
+  // created at runtime (see blueprint §3/§5).
+  function login(identifier, password) {
+    const id = identifier.trim().toLowerCase()
+    const match = users.find(u => u.email.toLowerCase() === id && u.password === password)
+      || state.accounts.find(a => (a.email?.toLowerCase() === id || a.phone === identifier.trim()) && a.password === password)
+    if (!match) return { ok: false, error: 'Invalid email/phone or password. Check the demo credentials below.' }
     setCurrentUser(match)
     return { ok: true, user: match }
   }

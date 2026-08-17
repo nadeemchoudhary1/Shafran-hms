@@ -13,21 +13,33 @@ function calcAge(dob) {
   return Math.max(0, Math.floor(diff / (365.25 * 24 * 3600 * 1000)))
 }
 
-export default function RegisterPatientForm({ onDone }) {
-  const { registerPatient } = useActions()
+export default function RegisterPatientForm({ onDone, onUseExisting, prefill }) {
+  const { state, registerPatient } = useActions()
   const { push } = useToast()
   const [form, setForm] = useState({
     name: '', dob: '', gender: 'Male', phone: '', whatsapp: '', email: '',
     nationality: '', language: '', address: '', emergencyContact: '',
     passportId: '', referredBy: '', department: 'General Medicine', doctorId: allDoctors[2]?.id || allDoctors[0].id,
+    ...prefill,
   })
   const [submitting, setSubmitting] = useState(false)
+  const [duplicateMatch, setDuplicateMatch] = useState(null)
 
-  function set(key, value) { setForm(f => ({ ...f, [key]: value })) }
+  function set(key, value) { setForm(f => ({ ...f, [key]: value })); setDuplicateMatch(null) }
+
+  function findDuplicate() {
+    const phone = form.phone.trim()
+    const email = form.email.trim().toLowerCase()
+    return state.patients.find(p => (phone && p.phone === phone) || (email && p.email?.toLowerCase() === email))
+  }
 
   function handleSubmit(e) {
     e.preventDefault()
     if (!form.name || !form.dob || !form.phone) return
+    if (!duplicateMatch) {
+      const existing = findDuplicate()
+      if (existing) { setDuplicateMatch(existing); return }
+    }
     setSubmitting(true)
     const patient = { ...form, age: Number(calcAge(form.dob)) }
     registerPatient(patient)
@@ -40,6 +52,20 @@ export default function RegisterPatientForm({ onDone }) {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {duplicateMatch && (
+        <div className="border border-warning/30 bg-warning-tint rounded-xl p-4">
+          <p className="text-sm font-semibold text-ink mb-1">An existing patient profile may already exist.</p>
+          <p className="text-sm text-muted mb-3">We found a matching record by phone or email:</p>
+          <div className="bg-surface rounded-lg border border-borderc p-3 mb-3 text-sm">
+            <p className="font-medium text-ink">{duplicateMatch.name} <span className="font-mono text-xs text-muted">— {duplicateMatch.id}</span></p>
+            <p className="text-xs text-muted mt-0.5">{duplicateMatch.phone} · {duplicateMatch.email || 'no email on file'}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={() => onUseExisting ? onUseExisting(duplicateMatch) : onDone?.()}>Use Existing Patient</Button>
+            <Button type="button" variant="secondary" onClick={handleSubmit}>Continue and Create New Profile Anyway</Button>
+          </div>
+        </div>
+      )}
       <div className="grid sm:grid-cols-2 gap-4">
         <Field label="Full Name" required><Input required value={form.name} onChange={e => set('name', e.target.value)} placeholder="Full legal name" /></Field>
         <Field label="Date of Birth" required><Input type="date" required value={form.dob} onChange={e => set('dob', e.target.value)} /></Field>

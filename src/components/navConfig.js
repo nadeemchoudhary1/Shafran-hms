@@ -28,14 +28,18 @@ export const NAV = {
   pharmacist: [
     { to: '/pharmacy', label: 'Overview', icon: '◆', end: true },
     { to: '/pharmacy/prescriptions', label: 'Prescriptions', icon: '⚕' },
-    { to: '/pharmacy/inventory', label: 'Inventory', icon: '▤' },
+    { to: '/pharmacy/patients', label: 'Patients', icon: '▤' },
+    { to: '/pharmacy/inventory', label: 'Inventory', icon: '⛁' },
     { to: '/pharmacy/tasks', label: 'My Tasks', icon: '☑' },
   ],
   patient: [
     { to: '/patient', label: 'Overview', icon: '◆', end: true },
-    { to: '/patient/history', label: 'My History', icon: '⇥' },
+    { to: '/patient/appointments', label: 'My Appointments', icon: '◷' },
+    { to: '/patient/book', label: 'Book Appointment', icon: '+' },
+    { to: '/patient/history', label: 'Visit History', icon: '⇥' },
+    { to: '/patient/prescriptions', label: 'Prescriptions & Medicines', icon: '⚕' },
     { to: '/patient/reports', label: 'Lab Reports', icon: '⚗' },
-    { to: '/patient/prescriptions', label: 'Prescriptions', icon: '⚕' },
+    { to: '/patient/profile', label: 'My Profile', icon: '☺' },
   ],
   worker: [
     { to: '/worker', label: 'My Tasks', icon: '☑', end: true },

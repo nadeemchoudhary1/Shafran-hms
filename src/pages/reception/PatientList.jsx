@@ -5,7 +5,7 @@ import DataTable from '../../components/DataTable.jsx'
 import SearchInput from '../../components/SearchInput.jsx'
 import Badge from '../../components/Badge.jsx'
 import Modal from '../../components/Modal.jsx'
-import RegisterPatientForm from '../../components/RegisterPatientForm.jsx'
+import PatientSearchOrRegister from '../../components/PatientSearchOrRegister.jsx'
 import { Button } from '../../components/FormField.jsx'
 import { useActions } from '../../demo/store/actions.js'
 import { formatDate } from '../../utils/dates.js'
@@ -58,7 +58,7 @@ export default function ReceptionPatientList() {
       </div>
 
       <Modal open={registerOpen} onClose={() => setRegisterOpen(false)} title="Register New Patient" wide>
-        <RegisterPatientForm onDone={() => setRegisterOpen(false)} />
+        <PatientSearchOrRegister onDone={() => setRegisterOpen(false)} />
       </Modal>
     </Layout>
   )
