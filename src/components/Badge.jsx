@@ -26,6 +26,9 @@ const STATUS_TONE = {
   Normal: 'success', 'Low Stock': 'warning', 'Near Expiry': 'saffron', Expired: 'danger',
   // patients
   Active: 'success', Inactive: 'neutral',
+  // treatment progress (demo metric — see blueprint §16)
+  Initial: 'info', Improving: 'success', Stable: 'brand',
+  'Needs Review': 'warning', 'No Significant Change': 'danger',
 }
 
 export default function Badge({ children, tone, status }) {

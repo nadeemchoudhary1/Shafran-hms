@@ -5,9 +5,12 @@ import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
 import AppointmentStatusControl from '../../components/AppointmentStatusControl.jsx'
 import AppointmentFormModal from '../../components/AppointmentFormModal.jsx'
+import RescheduleModal from '../../components/RescheduleModal.jsx'
 import { Button, Select, Input } from '../../components/FormField.jsx'
 import { useActions } from '../../demo/store/actions.js'
 import { formatDate } from '../../utils/dates.js'
+
+const CLOSED_STATUSES = ['Completed', 'Cancelled', 'No-show']
 
 export default function ReceptionAppointments() {
   const { state } = useActions()
@@ -16,6 +19,7 @@ export default function ReceptionAppointments() {
   const [doctorId, setDoctorId] = useState('')
   const [department, setDepartment] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [rescheduling, setRescheduling] = useState(null)
 
   const departments = [...new Set(state.doctors.map(d => d.department))]
 
@@ -59,13 +63,28 @@ export default function ReceptionAppointments() {
             { key: 'doctor', label: 'Doctor', render: r => doctorName(r.doctorId) },
             { key: 'department', label: 'Department' },
             { key: 'status', label: 'Status', render: r => <Badge status={r.status} /> },
-            { key: 'actions', label: 'Actions', render: r => <AppointmentStatusControl appointment={r} /> },
+            {
+              key: 'actions', label: 'Actions', render: r => (
+                <div className="flex flex-wrap items-center gap-1.5" onClick={e => e.stopPropagation()}>
+                  <AppointmentStatusControl appointment={r} />
+                  {!CLOSED_STATUSES.includes(r.status) && (
+                    <button
+                      onClick={() => setRescheduling(r)}
+                      className="text-xs font-medium px-2.5 py-1.5 rounded-md border border-borderc text-muted hover:bg-base"
+                    >
+                      Reschedule
+                    </button>
+                  )}
+                </div>
+              ),
+            },
           ]}
           rows={filtered}
           onRowClick={r => navigate(`/reception/patients/${r.patientId}`)}
         />
       </div>
       <AppointmentFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <RescheduleModal open={!!rescheduling} onClose={() => setRescheduling(null)} appointment={rescheduling} />
     </Layout>
   )
 }

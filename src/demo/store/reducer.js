@@ -12,6 +12,20 @@ function pushAudit(state, action, entity, entityId, by, byRole, details) {
   return [a, ...state.auditLogs]
 }
 
+function pushInventoryTxn(state, { medicineId, medicine, batch, type, quantity, previousStock, newStock, performedBy, patientId }) {
+  const t = { id: `TXN-${uid()}`, medicineId, medicine, batch, type, quantity, previousStock, newStock, performedBy, patientId: patientId || null, at: nowISO() }
+  return [t, ...state.inventoryTransactions]
+}
+
+// Resolves a patient's login account id (if any) so notifications reach a
+// patient regardless of whether they were reception-registered (no login) or
+// self-registered (dynamic account in state.accounts). SH-000001 is the
+// seeded demo patient with a static account in users.js.
+function patientAccountId(state, patientId) {
+  if (patientId === 'SH-000001') return 'U-PAT-1'
+  return state.accounts.find(a => a.patientId === patientId)?.id || null
+}
+
 export function reducer(state, action) {
   switch (action.type) {
     case 'HYDRATE':
@@ -28,6 +42,51 @@ export function reducer(state, action) {
         patients: [patient, ...state.patients],
         notifications: pushNotification(state, 'U-ADMIN-1', `New patient registered: ${patient.name} (${id}).`, '/admin/patients'),
         auditLogs: pushAudit(state, 'Patient Created', 'Patient', id, by.name, by.role),
+      }
+    }
+
+    // Patient self-registration — creates a fresh MRN + patient profile AND a
+    // separate login account linked to it. See blueprint §5: account and
+    // profile are deliberately distinct records.
+    case 'REGISTER_PATIENT_ACCOUNT': {
+      const { patientForm, accountForm } = action.payload
+      const patientId = nextMrn()
+      const patient = {
+        id: patientId, ...patientForm, referredBy: 'Self (Online)',
+        registeredBy: 'self', registeredAt: nowISO(), status: 'Active',
+      }
+      const accountId = `U-PAT-${uid()}`
+      const account = {
+        id: accountId, role: 'patient', name: patientForm.name,
+        email: accountForm.email, phone: patientForm.phone, password: accountForm.password,
+        initials: patientForm.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase(),
+        title: 'Patient', patientId,
+      }
+      return {
+        ...state,
+        patients: [patient, ...state.patients],
+        accounts: [account, ...state.accounts],
+        notifications: pushNotification(state, 'U-ADMIN-1', `New patient self-registered: ${patient.name} (${patientId}).`, '/admin/patients'),
+        auditLogs: pushAudit(state, 'Patient Self-Registered', 'Patient', patientId, patient.name, 'patient'),
+      }
+    }
+
+    // "Use Existing Patient" path — links a new login account to an already
+    // existing patient profile instead of minting a duplicate MRN.
+    case 'LINK_PATIENT_ACCOUNT': {
+      const { patientId, accountForm } = action.payload
+      const patient = state.patients.find(p => p.id === patientId)
+      const accountId = `U-PAT-${uid()}`
+      const account = {
+        id: accountId, role: 'patient', name: patient.name,
+        email: accountForm.email, phone: accountForm.phone || patient.phone, password: accountForm.password,
+        initials: patient.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase(),
+        title: 'Patient', patientId,
+      }
+      return {
+        ...state,
+        accounts: [account, ...state.accounts],
+        auditLogs: pushAudit(state, 'Patient Account Linked', 'Patient', patientId, patient.name, 'patient'),
       }
     }
 
@@ -48,11 +107,33 @@ export function reducer(state, action) {
         scheduledAt: `${form.date}T${form.time}:00`, ...form,
       }
       const doctor = state.doctors.find(d => d.id === appt.doctorId)
+      const patient = state.patients.find(p => p.id === appt.patientId)
+      let notifications = pushNotification(state, appt.doctorId, `New patient appointment received for ${appt.date} ${appt.time}.`, '/doctor')
+      if (by.role === 'patient') {
+        notifications = pushNotification({ ...state, notifications }, 'U-RECEP-1', `New self-booked appointment request from ${patient?.name || 'a patient'} for ${appt.date} ${appt.time}.`, '/reception/appointments')
+      }
       return {
         ...state,
         appointments: [appt, ...state.appointments],
-        notifications: pushNotification(state, appt.doctorId, `New patient appointment received for ${appt.date} ${appt.time}.`, '/doctor'),
+        notifications,
         auditLogs: pushAudit(state, 'Appointment Created', 'Appointment', id, by.name, by.role, { doctor: doctor?.name }),
+      }
+    }
+
+    case 'RESCHEDULE_APPOINTMENT': {
+      const { appointmentId, date, time, by } = action.payload
+      const appt = state.appointments.find(a => a.id === appointmentId)
+      const patient = state.patients.find(p => p.id === appt?.patientId)
+      let notifications = state.notifications
+      if (patient) {
+        const acct = state.accounts.find(a => a.patientId === patient.id)
+        if (acct) notifications = pushNotification(state, acct.id, `Your appointment was rescheduled to ${date} ${time}.`, '/patient/appointments')
+      }
+      return {
+        ...state,
+        appointments: state.appointments.map(a => a.id === appointmentId ? { ...a, date, time, scheduledAt: `${date}T${time}:00`, status: 'Confirmed' } : a),
+        notifications,
+        auditLogs: pushAudit(state, 'Appointment Rescheduled', 'Appointment', appointmentId, by.name, by.role, { date, time }),
       }
     }
 
@@ -62,7 +143,7 @@ export function reducer(state, action) {
       let notifications = state.notifications
       const patient = state.patients.find(p => p.id === appt?.patientId)
       if (patient) {
-        const patientUserId = patient.id === 'SH-000001' ? 'U-PAT-1' : null
+        const patientUserId = patientAccountId(state, patient.id)
         if (patientUserId) {
           notifications = pushNotification(state, patientUserId, `Your appointment status changed to "${status}".`, '/patient')
         }
@@ -137,8 +218,9 @@ export function reducer(state, action) {
         if (order) {
           notifications = pushNotification(state, order.doctorId, `Lab report (${order.test}) is ready.`, '/doctor')
           const patient = state.patients.find(p => p.id === order.patientId)
-          if (patient?.id === 'SH-000001') {
-            notifications = pushNotification({ ...state, notifications }, 'U-PAT-1', `Your ${order.test} report is ready.`, '/patient')
+          const patientUserId = patient && patientAccountId(state, patient.id)
+          if (patientUserId) {
+            notifications = pushNotification({ ...state, notifications }, patientUserId, `Your ${order.test} report is ready.`, '/patient')
           }
         }
       }
@@ -164,9 +246,17 @@ export function reducer(state, action) {
       const rx = state.prescriptions.find(r => r.id === prescriptionId)
       const issueId = `ISS-${uid()}`
       const issue = { id: issueId, prescriptionId, patientId: rx.patientId, items, issuedBy: by.id, issuedAt: nowISO() }
+      let inventoryTransactions = state.inventoryTransactions
       const inventory = state.inventory.map(inv => {
         const issuedItem = items.find(i => i.medicineId === inv.medicineId && i.batch === inv.batch)
-        if (issuedItem) return { ...inv, stock: Math.max(0, inv.stock - issuedItem.quantity) }
+        if (issuedItem) {
+          const newStock = Math.max(0, inv.stock - issuedItem.quantity)
+          inventoryTransactions = pushInventoryTxn({ ...state, inventoryTransactions }, {
+            medicineId: inv.medicineId, medicine: inv.medicine, batch: inv.batch, type: 'Medicine Issued',
+            quantity: -issuedItem.quantity, previousStock: inv.stock, newStock, performedBy: by.id, patientId: rx.patientId,
+          })
+          return { ...inv, stock: newStock }
+        }
         return inv
       })
       const allIssuedQty = {}
@@ -178,14 +268,44 @@ export function reducer(state, action) {
         ? { ...r, status: fullyIssued ? 'Issued' : 'Partially Issued' }
         : r)
       let notifications = state.notifications
-      if (rx.patientId === 'SH-000001') {
-        notifications = pushNotification(state, 'U-PAT-1', 'Your medicine has been issued at the pharmacy counter.', '/patient')
+      const patientUserId = patientAccountId(state, rx.patientId)
+      if (patientUserId) {
+        notifications = pushNotification(state, patientUserId, 'Your medicine has been issued at the pharmacy counter.', '/patient')
       }
       return {
         ...state,
         medicineIssues: [issue, ...state.medicineIssues],
-        inventory, prescriptions, notifications,
+        inventory, inventoryTransactions, prescriptions, notifications,
         auditLogs: pushAudit(state, 'Medicine Issued', 'Prescription', prescriptionId, by.name, by.role, { items }),
+      }
+    }
+
+    // Adds a new batch, or tops up an existing batch of the same medicine +
+    // batch number. See blueprint §22.
+    case 'ADD_INVENTORY_STOCK': {
+      const { form, by } = action.payload
+      const { quantity, medicineId: formMedicineId, ...details } = form
+      const existing = state.inventory.find(i => i.medicineId === formMedicineId && i.batch === form.batch)
+      const qty = Number(quantity) || 0
+      let inventory
+      let medicineId = formMedicineId
+      if (existing) {
+        inventory = state.inventory.map(i => i.id === existing.id ? { ...i, ...details, stock: i.stock + qty, lastUpdated: nowISO() } : i)
+      } else {
+        medicineId = formMedicineId || `MED-${uid()}`
+        const item = { id: `INV-${uid()}`, ...details, medicineId, stock: qty, lastUpdated: nowISO() }
+        inventory = [item, ...state.inventory]
+      }
+      const previousStock = existing?.stock || 0
+      const inventoryTransactions = pushInventoryTxn(state, {
+        medicineId, medicine: form.medicine, batch: form.batch, type: 'Stock Added',
+        quantity: qty, previousStock, newStock: previousStock + qty, performedBy: by.id,
+      })
+      return {
+        ...state,
+        inventory, inventoryTransactions,
+        notifications: pushNotification(state, 'U-ADMIN-1', `${form.medicine} (batch ${form.batch}) stock added: +${qty} units.`, '/admin'),
+        auditLogs: pushAudit(state, 'Stock Added', 'Inventory', existing?.id || medicineId, by.name, by.role, { medicine: form.medicine, quantity: qty }),
       }
     }
 

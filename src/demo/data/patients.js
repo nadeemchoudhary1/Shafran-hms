@@ -54,4 +54,22 @@ export const initialPatients = [
     department: 'Cardiology', doctorId: 'U-DOC-2',
     registeredBy: 'U-RECEP-1', registeredAt: '2026-08-16T15:45:00Z', status: 'Active',
   },
+  {
+    id: 'SH-000007', name: 'Davron Tursunov', dob: '1988-07-14', age: 38, gender: 'Male',
+    phone: '+992 93 445 6677', whatsapp: '+992 93 445 6677', email: 'davron.t@example.com',
+    nationality: 'Tajik', language: 'Tajik', address: 'Shohin St 5, Dushanbe',
+    emergencyContact: 'Nasiba Tursunova (Wife) — +992 93 445 6678',
+    passportId: 'AA4455667', referredBy: 'Walk-in',
+    department: 'General Medicine', doctorId: 'U-DOC-3',
+    registeredBy: 'U-RECEP-1', registeredAt: '2026-08-17T08:00:00Z', status: 'Active',
+  },
+  {
+    id: 'SH-000008', name: 'Amira Yusupova', dob: '2019-03-08', age: 7, gender: 'Female',
+    phone: '+992 91 998 7766', whatsapp: '+992 91 998 7766', email: '',
+    nationality: 'Tajik', language: 'Tajik', address: 'Ayni St 21, Dushanbe',
+    emergencyContact: 'Firuza Yusupova (Mother) — +992 91 998 7766',
+    passportId: '—', referredBy: 'School clinic',
+    department: 'Pediatrics', doctorId: 'U-DOC-4',
+    registeredBy: 'U-RECEP-1', registeredAt: '2026-08-13T09:30:00Z', status: 'Active',
+  },
 ]

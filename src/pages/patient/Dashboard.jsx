@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import Badge from '../../components/Badge.jsx'
 import Timeline from '../../components/Timeline.jsx'
+import { Button } from '../../components/FormField.jsx'
 import { useActions } from '../../demo/store/actions.js'
 import { useAuth } from '../../demo/store/AuthContext.jsx'
 import { todayISO, relativeFromNow, formatDate, formatDateTime } from '../../utils/dates.js'
@@ -9,6 +11,7 @@ import { todayISO, relativeFromNow, formatDate, formatDateTime } from '../../uti
 export default function PatientDashboard() {
   const { currentUser } = useAuth()
   const { state } = useActions()
+  const navigate = useNavigate()
   const [, setTick] = useState(0)
 
   useEffect(() => {
@@ -46,6 +49,10 @@ export default function PatientDashboard() {
   return (
     <Layout title="My Dashboard">
       <div className="flex flex-col gap-6">
+        <div className="flex justify-end">
+          <Button onClick={() => navigate('/patient/book')}>+ Book New Appointment</Button>
+        </div>
+
         <section className="bg-gradient-to-br from-brand-dark to-brand text-white rounded-2xl p-6 shadow-card">
           {upcoming ? (
             <>

@@ -5,6 +5,7 @@ import { ROLE_HOME } from './utils/permissions.js'
 import RequireRole from './components/RequireRole.jsx'
 
 import Login from './pages/Login.jsx'
+import PatientRegister from './pages/PatientRegister.jsx'
 
 import ReceptionDashboard from './pages/reception/Dashboard.jsx'
 import ReceptionPatientList from './pages/reception/PatientList.jsx'
@@ -27,12 +28,16 @@ import PharmacyDashboard from './pages/pharmacy/Dashboard.jsx'
 import PharmacyPrescriptionsList from './pages/pharmacy/PrescriptionsList.jsx'
 import PharmacyPrescriptionDetail from './pages/pharmacy/PrescriptionDetail.jsx'
 import PharmacyInventory from './pages/pharmacy/Inventory.jsx'
+import PharmacyPatients from './pages/pharmacy/Patients.jsx'
 import PharmacyTasks from './pages/pharmacy/Tasks.jsx'
 
 import PatientDashboard from './pages/patient/Dashboard.jsx'
 import PatientHistory from './pages/patient/History.jsx'
 import PatientReports from './pages/patient/Reports.jsx'
 import PatientPrescriptions from './pages/patient/Prescriptions.jsx'
+import PatientAppointments from './pages/patient/Appointments.jsx'
+import PatientBookAppointment from './pages/patient/BookAppointment.jsx'
+import PatientProfile from './pages/patient/Profile.jsx'
 
 import WorkerDashboard from './pages/worker/Dashboard.jsx'
 
@@ -50,6 +55,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<PatientRegister />} />
 
       {/* Reception */}
       <Route path="/reception" element={<RequireRole role="receptionist"><ReceptionDashboard /></RequireRole>} />
@@ -76,13 +82,17 @@ export default function App() {
       <Route path="/pharmacy/prescriptions" element={<RequireRole role="pharmacist"><PharmacyPrescriptionsList /></RequireRole>} />
       <Route path="/pharmacy/prescriptions/:id" element={<RequireRole role="pharmacist"><PharmacyPrescriptionDetail /></RequireRole>} />
       <Route path="/pharmacy/inventory" element={<RequireRole role="pharmacist"><PharmacyInventory /></RequireRole>} />
+      <Route path="/pharmacy/patients" element={<RequireRole role="pharmacist"><PharmacyPatients /></RequireRole>} />
       <Route path="/pharmacy/tasks" element={<RequireRole role="pharmacist"><PharmacyTasks /></RequireRole>} />
 
       {/* Patient */}
       <Route path="/patient" element={<RequireRole role="patient"><PatientDashboard /></RequireRole>} />
+      <Route path="/patient/appointments" element={<RequireRole role="patient"><PatientAppointments /></RequireRole>} />
+      <Route path="/patient/book" element={<RequireRole role="patient"><PatientBookAppointment /></RequireRole>} />
       <Route path="/patient/history" element={<RequireRole role="patient"><PatientHistory /></RequireRole>} />
       <Route path="/patient/reports" element={<RequireRole role="patient"><PatientReports /></RequireRole>} />
       <Route path="/patient/prescriptions" element={<RequireRole role="patient"><PatientPrescriptions /></RequireRole>} />
+      <Route path="/patient/profile" element={<RequireRole role="patient"><PatientProfile /></RequireRole>} />
 
       {/* Worker */}
       <Route path="/worker" element={<RequireRole role="worker"><WorkerDashboard /></RequireRole>} />

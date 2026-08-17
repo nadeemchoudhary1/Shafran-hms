@@ -4,7 +4,7 @@ import { buildSeedState } from './seed.js'
 
 const StoreContext = createContext(null)
 const STATE_KEY = 'shafran-demo-state'
-const SEED_VERSION = 'v3'
+const SEED_VERSION = 'v4'
 
 function loadInitialState() {
   try {
