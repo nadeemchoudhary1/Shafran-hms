@@ -85,7 +85,7 @@ export default function AdminPatientActivity() {
         )}
 
         {tab === 'lab' && (
-          <PatientChart patient={patient} sections={['labs']} />
+          <PatientChart patient={patient} sections={['labs', 'radiology']} />
         )}
 
         {tab === 'prescriptions' && (

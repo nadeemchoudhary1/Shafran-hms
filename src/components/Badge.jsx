@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslation } from '../i18n/I18nContext.jsx'
 
 const TONES = {
   neutral: 'bg-slate-100 text-slate-600 border-slate-200',
@@ -15,27 +16,56 @@ const STATUS_TONE = {
   // appointments
   Requested: 'info', Confirmed: 'brand', Arrived: 'saffron', Waiting: 'warning',
   'In Consultation': 'saffron', Completed: 'success', Cancelled: 'danger', 'No-show': 'danger',
-  // lab
+  // lab / radiology
   Pending: 'warning', 'Sample Collected': 'info', Testing: 'saffron',
-  'Result Entered': 'brand', Verified: 'success',
+  'Result Entered': 'brand', Verified: 'success', Scheduled: 'info',
+  'Report Pending': 'warning', 'Report Completed': 'success',
   // prescriptions
   'Pending Pharmacy': 'warning', Issued: 'success', 'Partially Issued': 'saffron',
   // tasks
   'In Progress': 'saffron', Overdue: 'danger',
-  // inventory
+  // inventory (pharmacy + hospital assets)
   Normal: 'success', 'Low Stock': 'warning', 'Near Expiry': 'saffron', Expired: 'danger',
+  'In Use': 'brand', Damaged: 'danger', 'Under Maintenance': 'warning', Retired: 'neutral',
+  Available: 'success',
   // patients
   Active: 'success', Inactive: 'neutral',
   // treatment progress (demo metric — see blueprint §16)
   Initial: 'info', Improving: 'success', Stable: 'brand',
   'Needs Review': 'warning', 'No Significant Change': 'danger',
+  // IPD
+  Admitted: 'brand', Discharged: 'success', Transferred: 'saffron',
+  // billing
+  Draft: 'neutral', Unpaid: 'danger', 'Partially Paid': 'warning', Paid: 'success',
+}
+
+// Maps the canonical (English) status string used for tone lookups above to
+// its translation key, so the same status prop drives both colour AND
+// localized label everywhere Badge is used. See blueprint §5/§6.
+const STATUS_KEY = {
+  Requested: 'status.requested', Confirmed: 'status.confirmed', Arrived: 'status.arrived', Waiting: 'status.waiting',
+  'In Consultation': 'status.inConsultation', Completed: 'status.completed', Cancelled: 'status.cancelled', 'No-show': 'status.noShow',
+  Pending: 'status.pending', 'Sample Collected': 'status.sampleCollected', Testing: 'status.testing',
+  'Result Entered': 'status.resultEntered', Verified: 'status.verified',
+  'Pending Pharmacy': 'status.pendingPharmacy', Issued: 'status.issued', 'Partially Issued': 'status.partiallyIssued',
+  'In Progress': 'status.inProgress', Overdue: 'status.overdue',
+  Normal: 'status.normal', 'Low Stock': 'status.lowStock', 'Near Expiry': 'status.nearExpiry', Expired: 'status.expired',
+  Active: 'status.active', Inactive: 'status.inactive',
+  Initial: 'status.initial', Improving: 'status.improving', Stable: 'status.stable',
+  'Needs Review': 'status.needsReview', 'No Significant Change': 'status.noSignificantChange',
+  Scheduled: 'status.scheduled', 'Report Pending': 'status.reportPending', 'Report Completed': 'status.reportCompleted',
+  'In Use': 'status.inUse', Damaged: 'status.damaged', 'Under Maintenance': 'status.underMaintenance', Retired: 'status.retired',
+  Admitted: 'status.admitted', Discharged: 'status.discharged', Transferred: 'status.transferred', Draft: 'status.draft',
+  Unpaid: 'status.unpaid', 'Partially Paid': 'status.partiallyPaid', Available: 'status.available', Paid: 'common.paid',
 }
 
 export default function Badge({ children, tone, status }) {
-  const t = tone || STATUS_TONE[status] || STATUS_TONE[children] || 'neutral'
+  const { t } = useTranslation()
+  const resolvedTone = tone || STATUS_TONE[status] || STATUS_TONE[children] || 'neutral'
+  const label = children ?? (STATUS_KEY[status] ? t(STATUS_KEY[status]) : status)
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${TONES[t]}`}>
-      {children ?? status}
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${TONES[resolvedTone]}`}>
+      {label}
     </span>
   )
 }

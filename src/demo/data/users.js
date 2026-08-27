@@ -35,6 +35,21 @@ export const users = [
     email: 'patient@shafran-demo.com', password: 'demo123',
     title: 'Patient', initials: 'AK', patientId: 'SH-000001',
   },
+  {
+    id: 'U-NURSE-1', role: 'nursing', name: 'Sitora Rakhimova',
+    email: 'nursing@shafran-demo.com', password: 'demo123',
+    title: 'Ward Sister, Oncology Ward', initials: 'SR',
+  },
+  {
+    id: 'U-BILL-1', role: 'billing', name: 'Umed Sharipov',
+    email: 'billing@shafran-demo.com', password: 'demo123', pin: '1234',
+    title: 'Billing Officer', initials: 'US',
+  },
+  {
+    id: 'U-RAD-1', role: 'radiology', name: 'Zarina Nazarova',
+    email: 'radiology@shafran-demo.com', password: 'demo123',
+    title: 'Radiology Technologist', initials: 'ZN',
+  },
 ]
 
 // A couple of extra doctors so lists/filters feel real; not login-enabled in this demo.

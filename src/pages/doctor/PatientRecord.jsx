@@ -8,8 +8,10 @@ import VisitDetailModal from '../../components/VisitDetailModal.jsx'
 import ConsultationModal from '../../components/ConsultationModal.jsx'
 import LabOrderModal from '../../components/LabOrderModal.jsx'
 import PrescriptionModal from '../../components/PrescriptionModal.jsx'
+import RadiologyRequestModal from '../../components/RadiologyRequestModal.jsx'
 import { Button } from '../../components/FormField.jsx'
 import { useActions } from '../../demo/store/actions.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 import { buildVisits, visitSummary } from '../../utils/visits.js'
 
 export default function DoctorPatientRecord() {
@@ -18,10 +20,12 @@ export default function DoctorPatientRecord() {
   const appointmentId = searchParams.get('appointmentId') || undefined
   const navigate = useNavigate()
   const { state } = useActions()
+  const { t } = useTranslation()
 
   const [consultOpen, setConsultOpen] = useState(false)
   const [labOpen, setLabOpen] = useState(false)
   const [rxOpen, setRxOpen] = useState(false)
+  const [radOpen, setRadOpen] = useState(false)
   const [openVisit, setOpenVisit] = useState(null)
 
   const patient = state.patients.find(p => p.id === id)
@@ -54,6 +58,7 @@ export default function DoctorPatientRecord() {
       <div className="flex flex-wrap gap-2 mb-5">
         <Button onClick={() => setConsultOpen(true)}>{latestConsultation ? 'Edit Consultation' : 'Start Consultation'}</Button>
         <Button variant="secondary" onClick={() => setLabOpen(true)}>+ Order Lab Test</Button>
+        <Button variant="secondary" onClick={() => setRadOpen(true)}>{t('radiology.createRequest')}</Button>
         <Button variant="secondary" onClick={() => setRxOpen(true)}>+ Create Prescription</Button>
       </div>
 
@@ -71,7 +76,7 @@ export default function DoctorPatientRecord() {
 
       <PatientChart
         patient={patient}
-        sections={['overview', 'history', 'labs', 'prescriptions', 'timeline']}
+        sections={['overview', 'history', 'labs', 'radiology', 'prescriptions', 'timeline']}
       />
 
       <ConsultationModal
@@ -79,6 +84,7 @@ export default function DoctorPatientRecord() {
         patient={patient} appointmentId={appointmentId} existing={latestConsultation}
       />
       <LabOrderModal open={labOpen} onClose={() => setLabOpen(false)} patient={patient} consultationId={latestConsultation?.id} />
+      <RadiologyRequestModal open={radOpen} onClose={() => setRadOpen(false)} patient={patient} consultationId={latestConsultation?.id} />
       <PrescriptionModal open={rxOpen} onClose={() => setRxOpen(false)} patient={patient} consultationId={latestConsultation?.id} />
       <VisitDetailModal open={!!openVisit} onClose={() => setOpenVisit(null)} visit={openVisit} />
     </Layout>

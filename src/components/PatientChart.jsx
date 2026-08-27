@@ -20,6 +20,8 @@ export default function PatientChart({ patient, sections = [], extra }) {
   const labReports = state.labReports.filter(r => r.patientId === patient.id)
   const prescriptions = state.prescriptions.filter(p => p.patientId === patient.id)
   const medicineIssues = state.medicineIssues.filter(i => i.patientId === patient.id)
+  const radiologyOrders = state.radiologyOrders.filter(o => o.patientId === patient.id)
+  const radiologyReports = state.radiologyReports.filter(r => r.patientId === patient.id)
 
   const show = (s) => sections.includes(s)
 
@@ -32,6 +34,8 @@ export default function PatientChart({ patient, sections = [], extra }) {
   labReports.forEach(r => events.push({ title: r.status === 'Verified' ? 'Lab report verified' : 'Lab result entered', subtitle: r.test, at: r.verifiedAt || r.createdAt, tone: r.status === 'Verified' ? 'success' : undefined }))
   prescriptions.forEach(p => events.push({ title: 'Prescription created', subtitle: p.medicines.map(m => m.name).join(', '), at: p.createdAt }))
   medicineIssues.forEach(i => events.push({ title: 'Medicine issued', subtitle: i.items.map(it => it.name).join(', '), at: i.issuedAt, tone: 'success' }))
+  radiologyOrders.forEach(o => events.push({ title: `Radiology ordered: ${o.studyType}`, subtitle: `Priority: ${o.priority}`, at: o.createdAt }))
+  radiologyReports.forEach(r => events.push({ title: r.status === 'Verified' ? 'Radiology report verified' : 'Radiology report drafted', subtitle: r.studyType, at: r.verifiedAt || r.createdAt, tone: r.status === 'Verified' ? 'success' : undefined }))
   events.sort((a, b) => new Date(a.at) - new Date(b.at))
 
   return (
@@ -115,6 +119,34 @@ export default function PatientChart({ patient, sections = [], extra }) {
                         <p><span className="font-medium">Result:</span> {report.result}</p>
                         <p className="text-xs text-muted mt-1">Reference: {report.referenceRange}</p>
                         {report.remarks && <p className="text-xs text-muted mt-1">Remarks: {report.remarks}</p>}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </ChartSection>
+      )}
+
+      {(show('radiology') || show('radiology-authorized')) && (
+        <ChartSection title="Radiology">
+          {radiologyOrders.length === 0 ? <p className="text-sm text-muted">No radiology studies yet.</p> : (
+            <div className="flex flex-col gap-3">
+              {radiologyOrders.map(o => {
+                const report = radiologyReports.find(r => r.radiologyOrderId === o.id)
+                if (show('radiology-authorized') && (!report || report.status !== 'Verified')) return null
+                return (
+                  <div key={o.id} className="border border-borderc rounded-lg p-4">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="font-medium text-sm">{o.studyType}{o.bodyPart ? ` — ${o.bodyPart}` : ''}</span>
+                      <Badge status={o.status} />
+                    </div>
+                    <p className="text-xs text-muted font-mono mb-2">Ordered {formatDate(o.createdAt)} · Priority: {o.priority}</p>
+                    {report && (
+                      <div className="text-sm bg-base/60 rounded-md p-3 mt-1">
+                        <p><span className="font-medium">Findings:</span> {report.findings}</p>
+                        <p className="text-xs text-muted mt-1">Impression: {report.impression}</p>
                       </div>
                     )}
                   </div>

@@ -4,12 +4,14 @@ import { useAuth } from '../demo/store/AuthContext.jsx'
 import { useActions } from '../demo/store/actions.js'
 import { useToast } from './Toast.jsx'
 import NotificationsPanel from './NotificationsPanel.jsx'
-import { ROLE_LABELS } from '../utils/permissions.js'
+import LanguageSwitcher from './LanguageSwitcher.jsx'
+import { useTranslation } from '../i18n/I18nContext.jsx'
 
 export default function Header({ onMenuClick, title }) {
   const { currentUser, logout } = useAuth()
   const { state, markNotificationRead, markAllNotificationsRead, demoForward } = useActions()
   const { push } = useToast()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [notifOpen, setNotifOpen] = useState(false)
   const [userOpen, setUserOpen] = useState(false)
@@ -28,11 +30,12 @@ export default function Header({ onMenuClick, title }) {
     <header className="sticky top-0 z-20 bg-surface/95 backdrop-blur border-b border-borderc">
       <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3">
         <div className="flex items-center gap-3 min-w-0">
-          <button onClick={onMenuClick} className="lg:hidden w-9 h-9 rounded-lg hover:bg-base flex items-center justify-center text-lg shrink-0" aria-label="Open menu">☰</button>
+          <button onClick={onMenuClick} className="lg:hidden w-9 h-9 rounded-lg hover:bg-base flex items-center justify-center text-lg shrink-0" aria-label={t('common.menu')}>☰</button>
           <h1 className="font-display font-semibold text-base sm:text-lg text-ink truncate">{title}</h1>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <LanguageSwitcher />
           <button
             onClick={handleForward}
             title="Simulate the next external event for this role"
@@ -52,7 +55,7 @@ export default function Header({ onMenuClick, title }) {
             <button
               onClick={() => { setNotifOpen(v => !v); setUserOpen(false) }}
               className="relative w-9 h-9 rounded-lg hover:bg-base flex items-center justify-center text-lg"
-              aria-label="Notifications"
+              aria-label={t('nav.notifications')}
             >
               🔔
               {unread > 0 && (
@@ -77,20 +80,20 @@ export default function Header({ onMenuClick, title }) {
               <span className="w-7 h-7 rounded-full bg-brand text-white text-xs font-semibold flex items-center justify-center shrink-0">{currentUser.initials}</span>
               <span className="hidden md:block text-left">
                 <span className="block text-sm font-medium leading-tight text-ink">{currentUser.name}</span>
-                <span className="block text-[11px] text-muted leading-tight">{ROLE_LABELS[currentUser.role]}</span>
+                <span className="block text-[11px] text-muted leading-tight">{t(`roles.${currentUser.role}`)}</span>
               </span>
             </button>
             {userOpen && (
               <div className="absolute right-0 top-full mt-2 w-48 bg-surface border border-borderc rounded-xl shadow-card z-50 overflow-hidden">
                 <div className="px-4 py-3 border-b border-borderc md:hidden">
                   <p className="text-sm font-medium text-ink">{currentUser.name}</p>
-                  <p className="text-xs text-muted">{ROLE_LABELS[currentUser.role]}</p>
+                  <p className="text-xs text-muted">{t(`roles.${currentUser.role}`)}</p>
                 </div>
                 <button
                   onClick={() => { logout(); navigate('/login') }}
                   className="w-full text-left px-4 py-2.5 text-sm text-danger hover:bg-danger-tint"
                 >
-                  Log out
+                  {t('common.logout')}
                 </button>
               </div>
             )}

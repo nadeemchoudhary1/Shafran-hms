@@ -75,17 +75,81 @@ export function useActions() {
       dispatch({ type: 'MARK_ALL_NOTIFICATIONS_READ', payload: { userId } })
     },
 
+    // --- Radiology (§3) ---
+    createRadiologyRequest(form) {
+      dispatch({ type: 'CREATE_RADIOLOGY_REQUEST', payload: { form, by: by() } })
+    },
+    updateRadiologyStatus(orderId, status, extra) {
+      dispatch({ type: 'UPDATE_RADIOLOGY_STATUS', payload: { orderId, status, extra, by: by() } })
+    },
+    saveRadiologyReport(form, verify, fileIds) {
+      dispatch({ type: 'SAVE_RADIOLOGY_REPORT', payload: { form, by: by(), verify, fileIds } })
+    },
+    addFile(file) {
+      dispatch({ type: 'ADD_FILE', payload: { file, by: by() } })
+    },
+    removeFile(fileId) {
+      dispatch({ type: 'REMOVE_FILE', payload: { fileId, by: by() } })
+    },
+
+    // --- IPD / Ward (§1B) ---
+    admitPatient(form) {
+      dispatch({ type: 'ADMIT_PATIENT', payload: { form, by: by() } })
+    },
+    dischargeAdmission(admissionId) {
+      dispatch({ type: 'DISCHARGE_ADMISSION', payload: { admissionId, by: by() } })
+    },
+    transferAdmission(admissionId, bedId) {
+      dispatch({ type: 'TRANSFER_ADMISSION', payload: { admissionId, bedId, by: by() } })
+    },
+    recordVitals(form) {
+      dispatch({ type: 'RECORD_VITALS', payload: { form, by: by() } })
+    },
+    addNursingNote(form) {
+      dispatch({ type: 'ADD_NURSING_NOTE', payload: { form, by: by() } })
+    },
+
+    // --- Hospital Inventory (§4) ---
+    addHospitalItem(form) {
+      dispatch({ type: 'ADD_HOSPITAL_ITEM', payload: { form, by: by() } })
+    },
+    hospitalInventoryMovement(itemId, type, quantity, extra) {
+      dispatch({ type: 'HOSPITAL_INVENTORY_MOVEMENT', payload: { itemId, type, quantity, ...extra, by: by() } })
+    },
+
+    // --- Billing (§2) ---
+    createBill(form) {
+      dispatch({ type: 'CREATE_BILL', payload: { form, by: by() } })
+    },
+    recordPayment(billId, amount, method) {
+      dispatch({ type: 'RECORD_PAYMENT', payload: { billId, amount, method, by: by() } })
+    },
+
     // --- Demo Forward: role-aware simulation of the "next external event" ---
     demoForward() {
       const role = currentUser?.role
       if (role === 'doctor') {
         const pendingOrders = state.labOrders.filter(o => o.doctorId === currentUser.id && !o.notifiedLab)
         const pendingRx = state.prescriptions.filter(r => r.doctorId === currentUser.id && !r.notifiedPharmacy)
+        const pendingRad = state.radiologyOrders.filter(o => o.doctorId === currentUser.id && !o.notifiedRadiology)
         if (pendingOrders.length) dispatch({ type: 'DEMO_FORWARD_NOTIFY_LAB', payload: { orderIds: pendingOrders.map(o => o.id), by: by() } })
         if (pendingRx.length) dispatch({ type: 'DEMO_FORWARD_NOTIFY_PHARMACY', payload: { prescriptionIds: pendingRx.map(r => r.id), by: by() } })
-        if (!pendingOrders.length && !pendingRx.length) {
-          dispatch({ type: 'DEMO_FORWARD_GENERIC', payload: { userId: currentUser.id, message: 'No pending lab or pharmacy requests to send right now.', link: '/doctor', by: by(), entity: 'Doctor' } })
+        if (pendingRad.length) dispatch({ type: 'DEMO_FORWARD_NOTIFY_RADIOLOGY', payload: { orderIds: pendingRad.map(o => o.id), by: by() } })
+        if (!pendingOrders.length && !pendingRx.length && !pendingRad.length) {
+          dispatch({ type: 'DEMO_FORWARD_GENERIC', payload: { userId: currentUser.id, message: 'No pending lab, radiology or pharmacy requests to send right now.', link: '/doctor', by: by(), entity: 'Doctor' } })
         }
+        return
+      }
+      if (role === 'radiology') {
+        dispatch({ type: 'DEMO_FORWARD_GENERIC', payload: { userId: currentUser.id, message: 'Imaging equipment ready — next scheduled study can proceed.', link: '/radiology', by: by(), entity: 'Radiology' } })
+        return
+      }
+      if (role === 'nursing') {
+        dispatch({ type: 'DEMO_FORWARD_GENERIC', payload: { userId: currentUser.id, message: 'Doctor has placed a new order for one of your ward patients.', link: '/nursing/ipd', by: by(), entity: 'Nursing' } })
+        return
+      }
+      if (role === 'billing') {
+        dispatch({ type: 'DEMO_FORWARD_GENERIC', payload: { userId: currentUser.id, message: 'A completed visit is ready for invoicing.', link: '/billing', by: by(), entity: 'Billing' } })
         return
       }
       if (role === 'receptionist') {

@@ -449,6 +449,224 @@ export function reducer(state, action) {
       }
     }
 
+    // ===== Radiology (§3) =====
+    case 'CREATE_RADIOLOGY_REQUEST': {
+      const { form, by } = action.payload
+      const id = `RAD-${uid()}`
+      const order = { ...form, id, status: 'Pending', createdAt: nowISO(), notifiedRadiology: false }
+      return {
+        ...state,
+        radiologyOrders: [order, ...state.radiologyOrders],
+        auditLogs: pushAudit(state, 'Radiology Request Created', 'RadiologyOrder', id, by.name, by.role),
+      }
+    }
+
+    case 'UPDATE_RADIOLOGY_STATUS': {
+      const { orderId, status, extra, by } = action.payload
+      return {
+        ...state,
+        radiologyOrders: state.radiologyOrders.map(o => o.id === orderId ? { ...o, status, ...extra } : o),
+        auditLogs: pushAudit(state, `Radiology: ${status}`, 'RadiologyOrder', orderId, by.name, by.role),
+      }
+    }
+
+    // Demo-only file record — see src/services/fileStorage.js for the upload
+    // abstraction this is meant to be swapped for Firebase Storage behind.
+    case 'ADD_FILE': {
+      const { file, by } = action.payload
+      const id = `FILE-${uid()}`
+      const record = { ...file, id, uploadedBy: by.id, uploadedAt: nowISO() }
+      return { ...state, files: [record, ...state.files] }
+    }
+
+    case 'REMOVE_FILE': {
+      const { fileId, by } = action.payload
+      return {
+        ...state,
+        files: state.files.filter(f => f.id !== fileId),
+        auditLogs: pushAudit(state, 'File Removed', 'File', fileId, by.name, by.role),
+      }
+    }
+
+    case 'SAVE_RADIOLOGY_REPORT': {
+      const { form, by, verify, fileIds } = action.payload
+      const existing = state.radiologyReports.find(r => r.radiologyOrderId === form.radiologyOrderId)
+      const id = existing?.id || `RADREP-${uid()}`
+      const status = verify ? 'Verified' : 'Pending'
+      let radiologyReports
+      if (existing) {
+        radiologyReports = state.radiologyReports.map(r => r.id === id
+          ? { ...r, ...form, status, fileIds: fileIds ?? r.fileIds, verifiedAt: verify ? nowISO() : r.verifiedAt }
+          : r)
+      } else {
+        radiologyReports = [{ ...form, id, status, fileIds: fileIds || [], createdAt: nowISO(), verifiedAt: verify ? nowISO() : null }, ...state.radiologyReports]
+      }
+      const radiologyOrders = state.radiologyOrders.map(o => o.id === form.radiologyOrderId
+        ? { ...o, status: verify ? 'Verified' : 'Report Pending' }
+        : o)
+      let notifications = state.notifications
+      if (verify) {
+        const order = state.radiologyOrders.find(o => o.id === form.radiologyOrderId)
+        if (order) {
+          notifications = pushNotification(state, order.doctorId, `Radiology report (${order.studyType}) is ready.`, '/doctor')
+          const patient = state.patients.find(p => p.id === order.patientId)
+          const patientUserId = patient && patientAccountId(state, patient.id)
+          if (patientUserId) {
+            notifications = pushNotification({ ...state, notifications }, patientUserId, `Your ${order.studyType} report is ready.`, '/patient')
+          }
+        }
+      }
+      return {
+        ...state, radiologyReports, radiologyOrders, notifications,
+        auditLogs: pushAudit(state, verify ? 'Radiology Report Verified' : 'Radiology Report Drafted', 'RadiologyReport', id, by.name, by.role),
+      }
+    }
+
+    // ===== IPD / Ward (§1B) =====
+    case 'ADMIT_PATIENT': {
+      const { form, by } = action.payload
+      const id = `ADM-${uid()}`
+      const admission = { ...form, id, status: 'Admitted', admittedBy: by.id, admissionDate: nowISO(), dischargeDate: null, createdAt: nowISO() }
+      return {
+        ...state,
+        ipdAdmissions: [admission, ...state.ipdAdmissions],
+        notifications: pushNotification(state, form.attendingDoctorId, 'A new patient has been admitted (IPD) under your care.', '/doctor'),
+        auditLogs: pushAudit(state, 'Patient Admitted (IPD)', 'Admission', id, by.name, by.role, { bed: form.bedId }),
+      }
+    }
+
+    case 'DISCHARGE_ADMISSION': {
+      const { admissionId, by } = action.payload
+      return {
+        ...state,
+        ipdAdmissions: state.ipdAdmissions.map(a => a.id === admissionId ? { ...a, status: 'Discharged', dischargeDate: nowISO() } : a),
+        auditLogs: pushAudit(state, 'Patient Discharged', 'Admission', admissionId, by.name, by.role),
+      }
+    }
+
+    case 'TRANSFER_ADMISSION': {
+      const { admissionId, bedId, by } = action.payload
+      return {
+        ...state,
+        ipdAdmissions: state.ipdAdmissions.map(a => a.id === admissionId ? { ...a, bedId } : a),
+        auditLogs: pushAudit(state, 'Patient Transferred', 'Admission', admissionId, by.name, by.role, { newBed: bedId }),
+      }
+    }
+
+    case 'RECORD_VITALS': {
+      const { form, by } = action.payload
+      const id = `VIT-${uid()}`
+      const vital = { ...form, id, recordedBy: by.id, recordedAt: nowISO() }
+      return { ...state, vitals: [vital, ...state.vitals] }
+    }
+
+    case 'ADD_NURSING_NOTE': {
+      const { form, by } = action.payload
+      const id = `NNOTE-${uid()}`
+      const note = { ...form, id, recordedBy: by.id, recordedAt: nowISO() }
+      return {
+        ...state,
+        nursingNotes: [note, ...state.nursingNotes],
+        auditLogs: pushAudit(state, 'Nursing Note Added', 'Admission', form.admissionId, by.name, by.role),
+      }
+    }
+
+    // ===== Hospital Inventory (§4) — separate from pharmacy medicine stock =====
+    case 'ADD_HOSPITAL_ITEM': {
+      const { form, by } = action.payload
+      const existing = state.hospitalInventory.find(i => i.name.trim().toLowerCase() === form.name.trim().toLowerCase())
+      const qty = Number(form.quantity) || 0
+      let hospitalInventory
+      let itemId
+      if (existing) {
+        itemId = existing.id
+        hospitalInventory = state.hospitalInventory.map(i => i.id === existing.id
+          ? { ...i, ...form, quantity: i.quantity + qty, available: i.available + qty, lastUpdated: nowISO() }
+          : i)
+      } else {
+        itemId = `AST-${uid()}`
+        const item = { id: itemId, ...form, quantity: qty, available: qty, inUse: 0, damaged: 0, underMaintenance: 0, lastUpdated: nowISO() }
+        hospitalInventory = [item, ...state.hospitalInventory]
+      }
+      const hospitalInventoryTransactions = [
+        { id: `HTXN-${uid()}`, itemId, item: form.name, type: 'Stock Added', quantity: qty, location: form.location, department: form.department, performedBy: by.id, notes: form.notes || '', at: nowISO() },
+        ...state.hospitalInventoryTransactions,
+      ]
+      return {
+        ...state, hospitalInventory, hospitalInventoryTransactions,
+        auditLogs: pushAudit(state, 'Hospital Inventory Item Added', 'HospitalInventory', itemId, by.name, by.role, { item: form.name, quantity: qty }),
+      }
+    }
+
+    case 'HOSPITAL_INVENTORY_MOVEMENT': {
+      const { itemId, type, quantity, location, department, notes, by } = action.payload
+      const item = state.hospitalInventory.find(i => i.id === itemId)
+      const qty = Number(quantity) || 0
+      let updates = {}
+      if (type === 'Assigned to Department') updates = { available: Math.max(0, item.available - qty), inUse: item.inUse + qty, department: department || item.department }
+      else if (type === 'Returned') updates = { available: item.available + qty, inUse: Math.max(0, item.inUse - qty) }
+      else if (type === 'Marked Damaged') updates = { available: Math.max(0, item.available - qty), damaged: item.damaged + qty }
+      else if (type === 'Marked Under Maintenance') updates = { available: Math.max(0, item.available - qty), underMaintenance: item.underMaintenance + qty }
+      else if (type === 'Moved') updates = { location: location || item.location }
+      else if (type === 'Retired') updates = { quantity: Math.max(0, item.quantity - qty), available: Math.max(0, item.available - qty) }
+      const hospitalInventory = state.hospitalInventory.map(i => i.id === itemId ? { ...i, ...updates, lastUpdated: nowISO() } : i)
+      const hospitalInventoryTransactions = [
+        { id: `HTXN-${uid()}`, itemId, item: item.name, type, quantity: qty, location: location || item.location, department: department || item.department, performedBy: by.id, notes: notes || '', at: nowISO() },
+        ...state.hospitalInventoryTransactions,
+      ]
+      return {
+        ...state, hospitalInventory, hospitalInventoryTransactions,
+        auditLogs: pushAudit(state, `Hospital Inventory: ${type}`, 'HospitalInventory', itemId, by.name, by.role, { quantity: qty }),
+      }
+    }
+
+    // ===== Billing (§2) =====
+    case 'CREATE_BILL': {
+      const { form, by } = action.payload
+      const id = `BILL-${uid()}`
+      const bill = { ...form, id, amountPaid: 0, balance: form.total, status: 'Unpaid', createdBy: by.id, createdAt: nowISO() }
+      let notifications = state.notifications
+      const patientUserId = patientAccountId(state, form.patientId)
+      if (patientUserId) {
+        notifications = pushNotification(state, patientUserId, `A new invoice of $${form.total.toFixed(2)} has been created for your visit.`, '/patient')
+      }
+      return {
+        ...state,
+        bills: [bill, ...state.bills],
+        notifications,
+        auditLogs: pushAudit(state, 'Invoice Created', 'Bill', id, by.name, by.role, { total: form.total }),
+      }
+    }
+
+    case 'RECORD_PAYMENT': {
+      const { billId, amount, method, by } = action.payload
+      const bill = state.bills.find(b => b.id === billId)
+      const amt = Number(amount) || 0
+      const newPaid = bill.amountPaid + amt
+      const newBalance = Math.max(0, Math.round((bill.total - newPaid) * 100) / 100)
+      const status = newBalance <= 0 ? 'Paid' : (newPaid > 0 ? 'Partially Paid' : 'Unpaid')
+      const bills = state.bills.map(b => b.id === billId ? { ...b, amountPaid: newPaid, balance: newBalance, status } : b)
+      const payment = { id: `PAY-${uid()}`, billId, patientId: bill.patientId, amount: amt, method, recordedBy: by.id, recordedAt: nowISO() }
+      return {
+        ...state,
+        bills, payments: [payment, ...state.payments],
+        auditLogs: pushAudit(state, 'Payment Recorded', 'Payment', payment.id, by.name, by.role, { amount: amt, method }),
+      }
+    }
+
+    case 'DEMO_FORWARD_NOTIFY_RADIOLOGY': {
+      const { orderIds, by } = action.payload
+      const radiologyOrders = state.radiologyOrders.map(o => orderIds.includes(o.id) ? { ...o, notifiedRadiology: true } : o)
+      let notifications = state.notifications
+      orderIds.forEach(() => {
+        notifications = pushNotification({ ...state, notifications }, 'U-RAD-1', 'New imaging request received from Doctor.', '/radiology')
+      })
+      return {
+        ...state, radiologyOrders, notifications,
+        auditLogs: pushAudit(state, 'Demo Forward: Radiology Notified', 'RadiologyOrder', orderIds.join(','), by.name, by.role),
+      }
+    }
+
     case 'RESET_DEMO':
       return action.payload
 

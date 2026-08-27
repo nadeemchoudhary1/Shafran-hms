@@ -1,6 +1,7 @@
 import { initialPatients } from '../data/patients.js'
 import { users, allDoctors } from '../data/users.js'
 import { initialInventory } from '../data/inventory.js'
+import { BEDS } from '../data/wards.js'
 
 function addDays(days, hh = 9, mm = 0) {
   const d = new Date()
@@ -270,6 +271,121 @@ export function buildSeedState() {
     },
   ]
 
+  // ===== Radiology (§3) — one historical verified study, one awaiting Demo
+  // Forward from Doctor to Radiology, exactly like the Lab/Pharmacy pattern. =====
+  const radiologyOrders = [
+    {
+      id: 'RAD-000001', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000001',
+      studyType: 'X-Ray', bodyPart: 'Chest', priority: 'Routine',
+      notes: 'Baseline chest X-ray before starting chemotherapy.',
+      status: 'Verified', createdAt: addDays(-42, 10, 47), notifiedRadiology: true,
+      scheduledAt: addDays(-42, 13, 30),
+    },
+    {
+      id: 'RAD-000002', patientId: 'SH-000005', doctorId: 'U-DOC-1', consultationId: null,
+      studyType: 'CT Scan', bodyPart: 'Abdomen', priority: 'Urgent',
+      notes: 'Routine screening follow-up.',
+      status: 'Pending', createdAt: addDays(-1, 15, 5), notifiedRadiology: false,
+    },
+  ]
+
+  const files = [
+    {
+      id: 'FILE-000001', name: 'chest-xray-baseline.png', type: 'image/png', size: 1284,
+      dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      uploadedBy: 'U-RAD-1', uploadedAt: addDays(-42, 14, 0),
+      patientId: 'SH-000001', relatedType: 'radiologyOrder', relatedId: 'RAD-000001',
+    },
+  ]
+
+  const radiologyReports = [
+    {
+      id: 'RADREP-000001', radiologyOrderId: 'RAD-000001', patientId: 'SH-000001', studyType: 'X-Ray',
+      findings: 'Lungs clear bilaterally. No focal consolidation, effusion or pneumothorax. Heart size normal.',
+      impression: 'No acute cardiopulmonary abnormality. Suitable baseline for chemotherapy monitoring.',
+      radiologist: 'Zarina Nazarova', status: 'Verified',
+      fileIds: ['FILE-000001'],
+      createdAt: addDays(-42, 13, 45), verifiedAt: addDays(-42, 14, 0),
+    },
+  ]
+
+  // ===== IPD / Ward (§1B) — two admitted patients with vitals + notes. =====
+  const ipdAdmissions = [
+    {
+      id: 'ADM-000001', patientId: 'SH-000005', bedId: BEDS.find(b => b.wardId === 'WARD-ONC').id,
+      attendingDoctorId: 'U-DOC-1', diagnosis: 'Post-op monitoring, colorectal resection.',
+      status: 'Admitted', admittedBy: 'U-NURSE-1',
+      admissionDate: addDays(-2, 11, 0), dischargeDate: null, createdAt: addDays(-2, 11, 0),
+    },
+    {
+      id: 'ADM-000002', patientId: 'SH-000004', bedId: BEDS.find(b => b.wardId === 'WARD-PED').id,
+      attendingDoctorId: 'U-DOC-4', diagnosis: 'Severe dehydration, IV fluid therapy.',
+      status: 'Admitted', admittedBy: 'U-NURSE-1',
+      admissionDate: addDays(-1, 9, 30), dischargeDate: null, createdAt: addDays(-1, 9, 30),
+    },
+  ]
+
+  const vitals = [
+    { id: 'VIT-000001', admissionId: 'ADM-000001', patientId: 'SH-000005', temperature: '37.1', bloodPressure: '128/82', pulse: '78', spo2: '97', respirationRate: '16', recordedBy: 'U-NURSE-1', recordedAt: addDays(-2, 12, 0) },
+    { id: 'VIT-000002', admissionId: 'ADM-000001', patientId: 'SH-000005', temperature: '37.4', bloodPressure: '130/84', pulse: '82', spo2: '96', respirationRate: '17', recordedBy: 'U-NURSE-1', recordedAt: addDays(-1, 8, 0) },
+    { id: 'VIT-000003', admissionId: 'ADM-000001', patientId: 'SH-000005', temperature: '36.9', bloodPressure: '126/80', pulse: '76', spo2: '98', respirationRate: '15', recordedBy: 'U-NURSE-1', recordedAt: addDays(0, 7, 30) },
+    { id: 'VIT-000004', admissionId: 'ADM-000002', patientId: 'SH-000004', temperature: '38.2', bloodPressure: '96/60', pulse: '110', spo2: '97', respirationRate: '22', recordedBy: 'U-NURSE-1', recordedAt: addDays(-1, 10, 0) },
+    { id: 'VIT-000005', admissionId: 'ADM-000002', patientId: 'SH-000004', temperature: '37.5', bloodPressure: '100/64', pulse: '98', spo2: '98', respirationRate: '20', recordedBy: 'U-NURSE-1', recordedAt: addDays(0, 8, 0) },
+  ]
+
+  const nursingNotes = [
+    { id: 'NNOTE-000001', admissionId: 'ADM-000001', patientId: 'SH-000005', note: 'Patient resting comfortably, surgical site clean and dry, no signs of infection.', recordedBy: 'U-NURSE-1', recordedAt: addDays(-1, 8, 5) },
+    { id: 'NNOTE-000002', admissionId: 'ADM-000002', patientId: 'SH-000004', note: 'IV fluids running as ordered, child more alert and taking oral fluids in small amounts.', recordedBy: 'U-NURSE-1', recordedAt: addDays(0, 8, 5) },
+  ]
+
+  // ===== Hospital Inventory (§4) — general assets, kept separate from the
+  // pharmacy medicine inventory in demo/data/inventory.js. =====
+  const hospitalInventory = [
+    { id: 'AST-000001', name: 'Hospital Bed (Electric)', category: 'Medical Equipment', quantity: 40, available: 28, inUse: 10, damaged: 1, underMaintenance: 1, unit: 'Unit', location: 'Ward Storage', department: 'Nursing', condition: 'Good', supplier: 'MedFurnish Tajikistan', purchaseDate: '2024-02-10', minStock: 10, notes: '', lastUpdated: addDays(-5, 9, 0) },
+    { id: 'AST-000002', name: 'Wheelchair', category: 'Mobility Equipment', quantity: 15, available: 10, inUse: 4, damaged: 1, underMaintenance: 0, unit: 'Unit', location: 'Reception Storage', department: 'Reception', condition: 'Good', supplier: 'Central Asia MedSupply', purchaseDate: '2023-11-05', minStock: 5, notes: '', lastUpdated: addDays(-10, 9, 0) },
+    { id: 'AST-000003', name: 'Patient Monitor', category: 'Medical Equipment', quantity: 12, available: 5, inUse: 6, damaged: 1, underMaintenance: 0, unit: 'Unit', location: 'Oncology Ward', department: 'Oncology', condition: 'Good', supplier: 'MedFurnish Tajikistan', purchaseDate: '2024-05-20', minStock: 4, notes: '', lastUpdated: addDays(-3, 9, 0) },
+    { id: 'AST-000004', name: 'Office Desk', category: 'Furniture', quantity: 25, available: 20, inUse: 5, damaged: 0, underMaintenance: 0, unit: 'Unit', location: 'Admin Block', department: 'Administration', condition: 'Good', supplier: 'Dushanbe Office Supplies', purchaseDate: '2022-08-01', minStock: 5, notes: '', lastUpdated: addDays(-30, 9, 0) },
+    { id: 'AST-000005', name: 'Desktop Computer', category: 'Electronics', quantity: 30, available: 6, inUse: 22, damaged: 1, underMaintenance: 1, unit: 'Unit', location: 'IT Storage', department: 'Administration', condition: 'Good', supplier: 'TechPoint Dushanbe', purchaseDate: '2023-03-15', minStock: 5, notes: '', lastUpdated: addDays(-7, 9, 0) },
+    { id: 'AST-000006', name: 'Bedsheet Set', category: 'Linen', quantity: 200, available: 40, inUse: 150, damaged: 10, underMaintenance: 0, unit: 'Set', location: 'Linen Room', department: 'Housekeeping', condition: 'Fair', supplier: 'Tajik Textile Co.', purchaseDate: '2024-01-10', minStock: 50, notes: 'High turnover item, restock monthly.', lastUpdated: addDays(-2, 9, 0) },
+    { id: 'AST-000007', name: 'Oxygen Cylinder', category: 'Medical Equipment', quantity: 18, available: 12, inUse: 5, damaged: 0, underMaintenance: 1, unit: 'Unit', location: 'Ward Storage', department: 'Nursing', condition: 'Good', supplier: 'MedFurnish Tajikistan', purchaseDate: '2024-06-01', minStock: 6, notes: '', lastUpdated: addDays(-1, 9, 0) },
+    { id: 'AST-000008', name: 'Visitor Chair', category: 'Furniture', quantity: 60, available: 45, inUse: 15, damaged: 0, underMaintenance: 0, unit: 'Unit', location: 'General Ward', department: 'Nursing', condition: 'Good', supplier: 'Dushanbe Office Supplies', purchaseDate: '2023-09-01', minStock: 10, notes: '', lastUpdated: addDays(-14, 9, 0) },
+  ]
+
+  const hospitalInventoryTransactions = [
+    { id: 'HTXN-000001', itemId: 'AST-000001', item: 'Hospital Bed (Electric)', type: 'Stock Added', quantity: 40, location: 'Ward Storage', department: 'Nursing', performedBy: 'U-ADMIN-1', notes: 'Initial procurement.', at: addDays(-90, 9, 0) },
+    { id: 'HTXN-000002', itemId: 'AST-000003', item: 'Patient Monitor', type: 'Marked Damaged', quantity: 1, location: 'Oncology Ward', department: 'Oncology', performedBy: 'U-NURSE-1', notes: 'Screen cracked, sent for assessment.', at: addDays(-3, 10, 0) },
+    { id: 'HTXN-000003', itemId: 'AST-000005', item: 'Desktop Computer', type: 'Assigned to Department', quantity: 3, location: 'Admin Block', department: 'Administration', performedBy: 'U-ADMIN-1', notes: 'Assigned to reception front desk.', at: addDays(-7, 9, 0) },
+  ]
+
+  // ===== Billing (§2) — one paid historical bill, one unpaid bill for the
+  // current visit (mirrors the $100/5%/$105 tax example from the spec). =====
+  const bills = [
+    {
+      id: 'BILL-000001', patientId: 'SH-000001', visitId: 'APT-000001',
+      items: [
+        { id: 'BLI-1', description: 'Consultation Charges', amount: 60 },
+        { id: 'BLI-2', description: 'Laboratory Charges — CBC', amount: 25 },
+        { id: 'BLI-3', description: 'Medicines — Ondansetron, Paracetamol', amount: 15 },
+      ],
+      subtotal: 100, discount: 0, taxRate: 5, taxAmount: 5, total: 105, amountPaid: 105, balance: 0,
+      status: 'Paid', createdBy: 'U-BILL-1', createdAt: addDays(-42, 16, 30),
+    },
+    {
+      id: 'BILL-000002', patientId: 'SH-000001', visitId: 'APT-000006',
+      items: [
+        { id: 'BLI-4', description: 'Consultation Charges', amount: 60 },
+        { id: 'BLI-5', description: 'Laboratory Charges — CBC', amount: 25 },
+        { id: 'BLI-6', description: 'Medicines — Paracetamol', amount: 5 },
+      ],
+      subtotal: 90, discount: 5, taxRate: 5, taxAmount: 4.25, total: 89.25, amountPaid: 0, balance: 89.25,
+      status: 'Unpaid', createdBy: 'U-BILL-1', createdAt: addDays(0, 8, 35),
+    },
+  ]
+
+  const payments = [
+    { id: 'PAY-000001', billId: 'BILL-000001', patientId: 'SH-000001', amount: 105, method: 'Cash', recordedBy: 'U-BILL-1', recordedAt: addDays(-42, 16, 30) },
+  ]
+
   const tasks = [
     {
       id: 'TSK-000001', title: 'Prepare conference room for board meeting',
@@ -292,6 +408,13 @@ export function buildSeedState() {
       assignedTo: 'U-WORK-1', department: 'Housekeeping', priority: 'Low',
       dueDate: addDays(-1, 17, 0).slice(0, 10), status: 'Completed',
       createdBy: 'U-ADMIN-1', createdAt: addDays(-2, 9, 0), comments: [],
+    },
+    {
+      id: 'TSK-000004', title: 'Hourly vitals round — Oncology Ward',
+      description: 'Record vitals for all admitted patients in the Oncology Ward.',
+      assignedTo: 'U-NURSE-1', department: 'Oncology', patientId: 'SH-000005',
+      priority: 'High', dueDate: addDays(0, 12, 0).slice(0, 10), status: 'Pending',
+      createdBy: 'U-ADMIN-1', createdAt: addDays(0, 7, 0), comments: [],
     },
   ]
 
@@ -338,6 +461,10 @@ export function buildSeedState() {
     patients, doctors: allDoctors, appointments, consultations,
     labOrders, labReports, prescriptions, medicineIssues,
     inventory: initialInventory, inventoryTransactions, tasks, notifications, auditLogs,
+    radiologyOrders, radiologyReports, files,
+    ipdAdmissions, vitals, nursingNotes,
+    hospitalInventory, hospitalInventoryTransactions,
+    bills, payments,
     accounts: [], // dynamically-created patient login accounts — see blueprint §5
     counter: 8, // last used patient/mrn sequence number
   }

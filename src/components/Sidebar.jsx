@@ -1,9 +1,10 @@
 import React from 'react'
 import { NavLink } from 'react-router-dom'
 import { NAV } from './navConfig.js'
-import { ROLE_LABELS } from '../utils/permissions.js'
+import { useTranslation } from '../i18n/I18nContext.jsx'
 
 export default function Sidebar({ role, open, onClose }) {
+  const { t } = useTranslation()
   const items = NAV[role] || []
   return (
     <>
@@ -16,7 +17,7 @@ export default function Sidebar({ role, open, onClose }) {
           <div className="w-9 h-9 rounded-lg bg-saffron flex items-center justify-center font-display font-bold text-ink">S</div>
           <div>
             <p className="font-display font-semibold leading-tight">Shafran Hospital</p>
-            <p className="text-[11px] text-white/50 leading-tight">{ROLE_LABELS[role]} Portal</p>
+            <p className="text-[11px] text-white/50 leading-tight">{t(`roles.${role}`)}</p>
           </div>
         </div>
         <nav className="flex-1 overflow-y-auto py-3 px-2.5 flex flex-col gap-0.5">
@@ -32,12 +33,12 @@ export default function Sidebar({ role, open, onClose }) {
               }
             >
               <span className="text-base w-5 text-center" aria-hidden>{item.icon}</span>
-              {item.label}
+              {t(item.labelKey)}
             </NavLink>
           ))}
         </nav>
         <div className="px-4 py-4 border-t border-white/10 text-[11px] text-white/40">
-          Demo build — mock data only
+          {t('common.demoDataNotice')}
         </div>
       </aside>
     </>
