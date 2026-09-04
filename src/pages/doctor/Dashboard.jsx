@@ -1,72 +1,118 @@
-import React from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import StatCard from '../../components/StatCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
-import { useActions } from '../../demo/store/actions.js'
+import { Button } from '../../components/FormField.jsx'
 import { useAuth } from '../../demo/store/AuthContext.jsx'
-import { todayISO, formatTime } from '../../utils/dates.js'
+import * as appointmentService from '../../api/appointmentService.js'
+import * as consultationService from '../../api/consultationService.js'
+import { getErrorMessage } from '../../api/errors.js'
+import { todayISO } from '../../utils/dates.js'
 
+// Step 14C — real backend data only. `appointmentService.listAppointments`
+// auto-scopes a doctor-role caller to their own appointments server-side
+// (doctorId is ignored/derived from the token) — never filtered client-
+// side from a full hospital list. "Recent Patients" is derived from
+// those already-scoped appointments (deduped by patient), not a second
+// unscoped patient fetch, since no doctor-scoped patient list endpoint
+// exists.
 export default function DoctorDashboard() {
   const { currentUser } = useAuth()
-  const { state } = useActions()
   const navigate = useNavigate()
   const today = todayISO()
 
-  const mine = state.appointments.filter(a => a.doctorId === currentUser.id)
-  const todays = mine.filter(a => a.date === today).sort((a, b) => a.time.localeCompare(b.time))
-  const upcoming = mine.filter(a => a.date > today)
-  const waiting = todays.filter(a => a.status === 'Waiting' || a.status === 'Arrived')
-  const inConsult = todays.filter(a => a.status === 'In Consultation')
-  const completed = todays.filter(a => a.status === 'Completed')
-  const followUps = state.consultations.filter(c => c.doctorId === currentUser.id && c.followUpDate >= today)
-  const myPatientIds = [...new Set(state.patients.filter(p => p.doctorId === currentUser.id).map(p => p.id))]
-  const recentPatients = state.patients.filter(p => myPatientIds.includes(p.id)).slice(0, 5)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [todays, setTodays] = useState([])
+  const [followUpCount, setFollowUpCount] = useState(0)
 
-  function patientName(id) { return state.patients.find(p => p.id === id)?.name || '—' }
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const [appts, consultations] = await Promise.all([
+        appointmentService.listAppointments({ date: today, limit: 100 }),
+        consultationService.listConsultations({ limit: 100 }),
+      ])
+      setTodays(appts.items || [])
+      setFollowUpCount((consultations.items || []).filter(c => c.followUpDate && c.followUpDate >= today).length)
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [today])
+
+  useEffect(() => { load() }, [load])
+
+  if (loading) return <Layout title="Overview"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (error) {
+    return (
+      <Layout title="Overview">
+        <p className="text-sm text-danger mb-3">{error}</p>
+        <Button variant="secondary" onClick={load}>Retry</Button>
+      </Layout>
+    )
+  }
+
+  const sorted = [...todays].sort((a, b) => a.time.localeCompare(b.time))
+  const waiting = sorted.filter(a => a.status === 'Waiting' || a.status === 'Arrived')
+  const inConsult = sorted.filter(a => a.status === 'In Consultation')
+  const completed = sorted.filter(a => a.status === 'Completed')
+
+  const seen = new Set()
+  const recentPatients = []
+  for (const a of [...sorted].reverse()) {
+    const p = a.patientId
+    if (!p || typeof p !== 'object' || seen.has(p._id)) continue
+    seen.add(p._id)
+    recentPatients.push(p)
+    if (recentPatients.length >= 5) break
+  }
 
   return (
-    <Layout title={`Dr. ${currentUser.name.replace('Dr. ', '')} — Overview`}>
+    <Layout title={`Dr. ${(currentUser.name || '').replace('Dr. ', '')} — Overview`}>
       <div className="flex flex-col gap-6">
         <p className="text-sm text-muted">Today's schedule for {currentUser.department}.</p>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <StatCard label="Today's Appointments" value={todays.length} />
+          <StatCard label="Today's Appointments" value={sorted.length} />
           <StatCard label="Waiting" value={waiting.length} />
           <StatCard label="In Consultation" value={inConsult.length} />
           <StatCard label="Completed Today" value={completed.length} />
-          <StatCard label="Follow-ups Due" value={followUps.length} />
+          <StatCard label="Follow-ups Due" value={followUpCount} />
         </div>
 
         <section>
           <h2 className="font-display text-base font-semibold text-ink mb-3">Today's Appointments</h2>
           <DataTable
+            keyField="_id"
             emptyTitle="No appointments today"
             columns={[
               { key: 'time', label: 'Time', render: r => <span className="font-mono">{r.time}</span> },
-              { key: 'patient', label: 'Patient', render: r => patientName(r.patientId) },
-              { key: 'mrn', label: 'MRN', render: r => <span className="font-mono text-xs">{r.patientId}</span> },
-              { key: 'reason', label: 'Reason' },
+              { key: 'patient', label: 'Patient', render: r => r.patientId?.name || '—' },
+              { key: 'mrn', label: 'MRN', render: r => <span className="font-mono text-xs">{r.patientId?.mrn || '—'}</span> },
+              { key: 'reason', label: 'Reason', render: r => r.reason || '—' },
               { key: 'status', label: 'Status', render: r => <Badge status={r.status} /> },
             ]}
-            rows={todays}
-            onRowClick={r => navigate(`/doctor/patients/${r.patientId}?appointmentId=${r.id}`)}
+            rows={sorted}
+            onRowClick={r => navigate(`/doctor/patients/${r.patientId?._id}?appointmentId=${r._id}`)}
           />
         </section>
 
         <section>
           <h2 className="font-display text-base font-semibold text-ink mb-3">Recent Patients</h2>
           <DataTable
+            keyField="_id"
             emptyTitle="No patients yet"
             columns={[
-              { key: 'id', label: 'MRN', render: r => <span className="font-mono">{r.id}</span> },
+              { key: 'mrn', label: 'MRN', render: r => <span className="font-mono">{r.mrn}</span> },
               { key: 'name', label: 'Name' },
-              { key: 'age', label: 'Age' },
-              { key: 'department', label: 'Department' },
             ]}
             rows={recentPatients}
-            onRowClick={r => navigate(`/doctor/patients/${r.id}`)}
+            onRowClick={r => navigate(`/doctor/patients/${r._id}`)}
           />
         </section>
       </div>

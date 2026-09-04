@@ -1,48 +1,91 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import Badge from '../../components/Badge.jsx'
-import { Field, Select, Input, Button } from '../../components/FormField.jsx'
-import { useActions } from '../../demo/store/actions.js'
+import { Field, Input, Button } from '../../components/FormField.jsx'
+import * as prescriptionService from '../../api/prescriptionService.js'
+import * as pharmacyService from '../../api/pharmacyService.js'
+import * as patientService from '../../api/patientService.js'
+import { getErrorMessage } from '../../api/errors.js'
 import { useToast } from '../../components/Toast.jsx'
-import { formatDate, formatDateTime } from '../../utils/dates.js'
+import { formatDateTime } from '../../utils/dates.js'
 
+// Step 14E — real backend dispensing via POST /pharmacy/issues. There is
+// deliberately no batch picker: `createIssueSchema` only ever accepts
+// { medicineId, quantity } — the backend allocates FEFO
+// (First-Expiry-First-Out) across active, unexpired, in-stock batches
+// itself (medicineIssueService.js), and can only ever decrement stock
+// atomically (never negative). issuePrice/lineTotal shown in Issue
+// History are the exact values the backend snapshotted at issue time —
+// never recomputed from current inventory pricing.
 export default function PharmacyPrescriptionDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { state, issueMedicine } = useActions()
   const { push } = useToast()
 
-  const rx = state.prescriptions.find(r => r.id === id)
-  const patient = rx && state.patients.find(p => p.id === rx.patientId)
-  const doctor = rx && state.doctors.find(d => d.id === rx.doctorId)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [rx, setRx] = useState(null)
+  const [patient, setPatient] = useState(null)
+  const [issues, setIssues] = useState([])
+  const [quantities, setQuantities] = useState({})
+  const [busyMedicineId, setBusyMedicineId] = useState(null)
 
-  const issuedSoFar = {}
-  state.medicineIssues.filter(i => i.prescriptionId === id).forEach(i => {
-    i.items.forEach(it => { issuedSoFar[it.medicineId] = (issuedSoFar[it.medicineId] || 0) + it.quantity })
-  })
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const prescription = await prescriptionService.getPrescription(id)
+      setRx(prescription)
+      setPatient(await patientService.getPatient(prescription.patientId))
+      const { items } = await pharmacyService.listMedicineIssues({ prescriptionId: id, limit: 100 })
+      setIssues(items)
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [id])
 
-  const [selections, setSelections] = useState({})
+  useEffect(() => { load() }, [load])
 
+  if (loading) return <Layout title="Prescription"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (error) {
+    return (
+      <Layout title="Prescription">
+        <p className="text-sm text-danger mb-3">{error}</p>
+        <Button variant="secondary" onClick={load}>Retry</Button>
+      </Layout>
+    )
+  }
   if (!rx || !patient) {
     return <Layout title="Prescription not found"><p className="text-sm text-muted">Prescription not found.</p></Layout>
   }
 
-  function batchesFor(medicineId) {
-    return state.inventory.filter(inv => inv.medicineId === medicineId && inv.stock > 0)
-  }
+  const dispensable = ['Finalized', 'Partially Dispensed'].includes(rx.status)
 
-  function setSel(medId, key, value) {
-    setSelections(s => ({ ...s, [medId]: { ...s[medId], [key]: value } }))
-  }
-
-  function issueOne(med) {
-    const sel = selections[med.medicineId] || {}
-    const batch = sel.batch || batchesFor(med.medicineId)[0]?.batch
-    const qty = Number(sel.quantity || med.quantity)
-    if (!batch || !qty) return
-    issueMedicine(rx.id, [{ medicineId: med.medicineId, name: med.name, batch, quantity: qty }])
-    push(`${med.name} issued to ${patient.name}.`, 'success')
+  async function issueOne(item) {
+    const remaining = Math.max(0, item.quantity - item.dispensedQuantity)
+    const qty = Number(quantities[item.medicineId] ?? remaining)
+    if (!qty || qty > remaining) return
+    setBusyMedicineId(item.medicineId)
+    try {
+      const issue = await pharmacyService.createMedicineIssue({
+        prescriptionId: rx._id,
+        items: [{ medicineId: item.medicineId, quantity: qty }],
+      })
+      const issuedForThis = issue.items.filter(i => String(i.medicineId) === item.medicineId).reduce((s, i) => s + i.issuedQuantity, 0)
+      if (issuedForThis < qty) {
+        push(`${item.name}: only ${issuedForThis} of ${qty} could be issued — insufficient stock.`, 'error')
+      } else {
+        push(`${item.name} issued to ${patient.name}.`, 'success')
+      }
+      await load()
+    } catch (err) {
+      push(getErrorMessage(err), 'error')
+    } finally {
+      setBusyMedicineId(null)
+    }
   }
 
   return (
@@ -54,11 +97,10 @@ export default function PharmacyPrescriptionDetail() {
           <h3 className="font-display font-semibold text-ink mb-3">Patient</h3>
           <dl className="flex flex-col gap-2.5 text-sm">
             <Row label="Name" value={patient.name} />
-            <Row label="Age" value={patient.age} />
-            <Row label="MRN" value={patient.id} mono />
-            <Row label="Doctor" value={doctor?.name} />
+            <Row label="Age" value={patient.age ?? '—'} />
+            <Row label="MRN" value={patient.mrn} mono />
           </dl>
-          <p className="text-xs text-muted mt-3 pt-3 border-t border-borderc">Restricted to medication-relevant information — see blueprint §28.</p>
+          <p className="text-xs text-muted mt-3 pt-3 border-t border-borderc">Restricted to medication-relevant information.</p>
           <div className="flex items-center justify-between mt-3 pt-3 border-t border-borderc">
             <span className="text-xs text-muted uppercase tracking-wide">Status</span>
             <Badge status={rx.status} />
@@ -66,46 +108,46 @@ export default function PharmacyPrescriptionDetail() {
         </div>
 
         <div className="lg:col-span-2 flex flex-col gap-4">
-          {rx.medicines.map(med => {
-            const already = issuedSoFar[med.medicineId] || 0
-            const remaining = Math.max(0, med.quantity - already)
-            const batches = batchesFor(med.medicineId)
-            const sel = selections[med.medicineId] || {}
+          {!dispensable && (
+            <div className="bg-warning-tint border border-warning/25 rounded-xl px-4 py-3 text-sm text-warning">
+              {rx.status === 'Draft' ? 'This prescription is still a draft and is not yet available for dispensing.' :
+                rx.status === 'Dispensed' ? 'This prescription has already been fully dispensed.' :
+                'This prescription is cancelled and cannot be dispensed.'}
+            </div>
+          )}
+
+          {rx.items.map(med => {
+            const remaining = Math.max(0, med.quantity - med.dispensedQuantity)
+            const busy = busyMedicineId === String(med.medicineId)
             return (
-              <div key={med.id} className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
+              <div key={med._id} className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
                 <div className="flex items-center justify-between mb-2">
                   <p className="font-medium text-ink">{med.name}</p>
                   <Badge tone={remaining === 0 ? 'success' : 'warning'}>{remaining === 0 ? 'Fully Issued' : `${remaining} remaining`}</Badge>
                 </div>
-                <p className="text-sm text-muted mb-4">{med.dose} · {med.frequency} · {med.duration} · {med.instructions}</p>
+                <p className="text-sm text-muted mb-4">{[med.dosage, med.frequency, med.duration, med.instructions].filter(Boolean).join(' · ')}</p>
 
-                {remaining > 0 ? (
+                {dispensable && remaining > 0 ? (
                   <div className="grid sm:grid-cols-3 gap-3 items-end">
-                    <Field label="Batch">
-                      <Select value={sel.batch || batches[0]?.batch || ''} onChange={e => setSel(med.medicineId, 'batch', e.target.value)}>
-                        {batches.length === 0 && <option value="">No stock available</option>}
-                        {batches.map(b => <option key={b.id} value={b.batch}>{b.batch} ({b.stock} in stock)</option>)}
-                      </Select>
-                    </Field>
                     <Field label="Quantity">
-                      <Input type="number" min={1} max={remaining} value={sel.quantity ?? remaining} onChange={e => setSel(med.medicineId, 'quantity', e.target.value)} />
+                      <Input type="number" min={1} max={remaining} value={quantities[med.medicineId] ?? remaining} onChange={e => setQuantities(q => ({ ...q, [med.medicineId]: e.target.value }))} />
                     </Field>
-                    <Button disabled={!batches.length} onClick={() => issueOne(med)}>Issue Medicine</Button>
+                    <Button disabled={busy} onClick={() => issueOne(med)}>{busy ? 'Issuing…' : 'Issue Medicine'}</Button>
                   </div>
-                ) : (
+                ) : remaining === 0 ? (
                   <p className="text-sm text-success">✓ Issued in full</p>
-                )}
+                ) : null}
               </div>
             )
           })}
 
-          {state.medicineIssues.filter(i => i.prescriptionId === rx.id).length > 0 && (
+          {issues.length > 0 && (
             <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
               <h3 className="font-display font-semibold text-ink mb-3">Issue History</h3>
               <ul className="flex flex-col divide-y divide-borderc text-sm">
-                {state.medicineIssues.filter(i => i.prescriptionId === rx.id).map(i => (
-                  <li key={i.id} className="py-2.5">
-                    <span className="font-mono text-xs text-muted">{formatDateTime(i.issuedAt)}</span> — {i.items.map(it => `${it.name} ×${it.quantity} (${it.batch})`).join(', ')}
+                {issues.map(i => (
+                  <li key={i._id} className="py-2.5">
+                    <span className="font-mono text-xs text-muted">{formatDateTime(i.issuedAt)}</span> — {i.items.map(it => `${it.name} ×${it.issuedQuantity} (${it.batchNumber}) $${it.lineTotal.toFixed(2)}`).join(', ')}
                   </li>
                 ))}
               </ul>

@@ -1,23 +1,32 @@
 import React, { useState } from 'react'
-import { useActions } from '../demo/store/actions.js'
+import * as appointmentService from '../api/appointmentService.js'
+import { getErrorMessage } from '../api/errors.js'
 import { useToast } from './Toast.jsx'
 import Modal from './Modal.jsx'
 import { Field, Input, Button } from './FormField.jsx'
 
-export default function RescheduleModal({ open, onClose, appointment }) {
-  const { rescheduleAppointment } = useActions()
+export default function RescheduleModal({ open, onClose, appointment, onRescheduled }) {
   const { push } = useToast()
   const [date, setDate] = useState(appointment?.date || '')
   const [time, setTime] = useState(appointment?.time || '')
+  const [submitting, setSubmitting] = useState(false)
 
   if (!appointment) return null
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
     if (!date || !time) return
-    rescheduleAppointment(appointment.id, date, time)
-    push(`Appointment rescheduled to ${date} ${time}.`, 'success')
-    onClose()
+    setSubmitting(true)
+    try {
+      const updated = await appointmentService.rescheduleAppointment(appointment._id, { date, time })
+      push(`Appointment rescheduled to ${date} ${time}.`, 'success')
+      onRescheduled?.(updated)
+      onClose()
+    } catch (err) {
+      push(getErrorMessage(err), 'error')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -29,7 +38,7 @@ export default function RescheduleModal({ open, onClose, appointment }) {
         </div>
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit">Confirm Reschedule</Button>
+          <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Confirm Reschedule'}</Button>
         </div>
       </form>
     </Modal>

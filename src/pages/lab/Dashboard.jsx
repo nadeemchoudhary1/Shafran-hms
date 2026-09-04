@@ -1,31 +1,68 @@
-import React from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import StatCard from '../../components/StatCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
-import { useActions } from '../../demo/store/actions.js'
+import { Button } from '../../components/FormField.jsx'
+import * as labService from '../../api/labService.js'
+import * as patientService from '../../api/patientService.js'
+import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
 
+// Step 14D — real backend data only. `listLabOrders` isn't scoped to a
+// single doctor/patient for the `lab` role (any lab tech may pick up any
+// pending order, matching the real workflow) — this fetches one bounded
+// page (limit 100) of active orders via the real endpoint, never the
+// full hospital dataset filtered in React. Patient names aren't
+// returned by this endpoint (no populate option), so each unique
+// patientId on the page is resolved via the same GET /patients/:id lab
+// staff already have access to (patients.view).
 export default function LabDashboard() {
-  const { state } = useActions()
   const navigate = useNavigate()
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [orders, setOrders] = useState([])
+  const [patientById, setPatientById] = useState({})
 
-  // Only orders the doctor has actually sent (Demo Forward) are on the lab's radar — see blueprint §7.
-  const visible = state.labOrders.filter(o => o.notifiedLab)
-  const counts = {
-    Pending: visible.filter(o => o.status === 'Pending').length,
-    'Sample Collected': visible.filter(o => o.status === 'Sample Collected').length,
-    Testing: visible.filter(o => o.status === 'Testing').length,
-    'Result Entered': visible.filter(o => o.status === 'Result Entered').length,
-    Verified: visible.filter(o => o.status === 'Verified').length,
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const { items } = await labService.listLabOrders({ limit: 100 })
+      setOrders(items)
+      const uniqueIds = [...new Set(items.map(o => o.patientId))]
+      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
+      setPatientById(Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])))
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  if (loading) return <Layout title="Laboratory — Overview"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (error) {
+    return (
+      <Layout title="Laboratory — Overview">
+        <p className="text-sm text-danger mb-3">{error}</p>
+        <Button variant="secondary" onClick={load}>Retry</Button>
+      </Layout>
+    )
   }
 
-  function patientName(id) { return state.patients.find(p => p.id === id)?.name || '—' }
-  function doctorName(id) { return state.doctors.find(d => d.id === id)?.name || '—' }
-  function patientAge(id) { return state.patients.find(p => p.id === id)?.age || '—' }
+  const counts = {
+    Pending: orders.filter(o => o.status === 'Pending').length,
+    'Sample Collected': orders.filter(o => o.status === 'Sample Collected').length,
+    Testing: orders.filter(o => o.status === 'Testing').length,
+    'Result Entered': orders.filter(o => o.status === 'Result Entered').length,
+    'Report Ready': orders.filter(o => o.status === 'Report Ready').length,
+  }
 
-  const pending = visible.filter(o => o.status !== 'Verified').sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  const pending = orders.filter(o => o.status !== 'Report Ready' && o.status !== 'Cancelled')
+    .sort((a, b) => new Date(a.orderedAt) - new Date(b.orderedAt))
 
   return (
     <Layout title="Laboratory — Overview">
@@ -37,20 +74,19 @@ export default function LabDashboard() {
         <section>
           <h2 className="font-display text-base font-semibold text-ink mb-3">Lab Orders</h2>
           <DataTable
-            emptyTitle="No lab orders received yet"
-            emptyDescription="Requests appear here once a doctor sends them via Demo Forward."
+            keyField="_id"
+            emptyTitle="No lab orders yet"
             columns={[
-              { key: 'id', label: 'Order ID', render: r => <span className="font-mono text-xs">{r.id}</span> },
-              { key: 'patient', label: 'Patient Name', render: r => patientName(r.patientId) },
-              { key: 'age', label: 'Age', render: r => patientAge(r.patientId) },
-              { key: 'test', label: 'Test' },
-              { key: 'doctor', label: 'Doctor', render: r => doctorName(r.doctorId) },
-              { key: 'date', label: 'Order Date', render: r => formatDate(r.createdAt) },
+              { key: 'orderNo', label: 'Order No.', render: r => <span className="font-mono text-xs">{r.orderNo}</span> },
+              { key: 'patient', label: 'Patient Name', render: r => patientById[r.patientId]?.name || '—' },
+              { key: 'mrn', label: 'MRN', render: r => <span className="font-mono text-xs">{patientById[r.patientId]?.mrn || '—'}</span> },
+              { key: 'test', label: 'Test', render: r => r.tests.map(t => t.name).join(', ') },
+              { key: 'date', label: 'Order Date', render: r => formatDate(r.orderedAt) },
               { key: 'priority', label: 'Priority', render: r => <Badge tone={r.priority === 'STAT' ? 'danger' : r.priority === 'Urgent' ? 'warning' : 'neutral'}>{r.priority}</Badge> },
               { key: 'status', label: 'Status', render: r => <Badge status={r.status} /> },
             ]}
             rows={pending}
-            onRowClick={r => navigate(`/lab/orders/${r.id}`)}
+            onRowClick={r => navigate(`/lab/orders/${r._id}`)}
           />
         </section>
       </div>

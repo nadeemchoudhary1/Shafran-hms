@@ -1,52 +1,32 @@
-import React, { useState } from 'react'
+import React from 'react'
+import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
-import DataTable from '../../components/DataTable.jsx'
-import SearchInput from '../../components/SearchInput.jsx'
 import { Button } from '../../components/FormField.jsx'
-import { useActions } from '../../demo/store/actions.js'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
-import { getFileUrl, formatFileSize } from '../../services/fileStorage.js'
-import { staffName } from '../../utils/visits.js'
-import { formatDateTime } from '../../utils/dates.js'
 
-// All uploaded radiology files across every request — see blueprint §3.
+// Step 16 production-acceptance audit — this page previously read the
+// mock demo store (state.files, a base64-data-URL "DEMO LIMITATION"
+// stand-in per src/services/fileStorage.js) and its "Remove file" button
+// did nothing against real data. The real backend (Step 7) has no
+// generic "list every uploaded file across every request" endpoint —
+// files are only ever fetched per radiology request via a short-lived
+// signed URL (GET /radiology/files/:fileId, gated by ownership — see
+// radiologyService.getRadiologyFileUrl), which src/pages/radiology/
+// RequestDetail.jsx already uses correctly. Rather than fabricate a
+// cross-request file list the backend doesn't support, this page now
+// honestly points to the real per-request flow instead of rendering
+// fake data.
 export default function RadiologyFiles() {
-  const { state, removeFile } = useActions()
+  const navigate = useNavigate()
   const { t } = useTranslation()
-  const [q, setQ] = useState('')
-
-  function patientName(id) { return state.patients.find(p => p.id === id)?.name || '—' }
-
-  const files = state.files.filter(f => f.relatedType === 'radiologyOrder')
-    .filter(f => !q.trim() || f.name.toLowerCase().includes(q.toLowerCase()) || patientName(f.patientId).toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt))
 
   return (
     <Layout title={t('nav.files')}>
-      <div className="flex flex-col gap-4">
-        <SearchInput value={q} onChange={setQ} placeholder="Search by file name or patient…" />
-        <DataTable
-          emptyTitle={t('radiology.noFilesUploaded')}
-          columns={[
-            { key: 'name', label: t('radiology.fileName') },
-            { key: 'type', label: t('radiology.fileType') },
-            { key: 'size', label: t('radiology.fileSize'), render: r => formatFileSize(r.size) },
-            { key: 'patient', label: t('radiology.relatedPatient'), render: r => patientName(r.patientId) },
-            { key: 'relatedId', label: t('radiology.relatedRequest'), render: r => <span className="font-mono text-xs">{r.relatedId}</span> },
-            { key: 'uploadedBy', label: t('radiology.uploadedBy'), render: r => staffName(state, r.uploadedBy) },
-            { key: 'uploadedAt', label: t('radiology.uploadDate'), render: r => formatDateTime(r.uploadedAt) },
-            {
-              key: 'actions', label: t('common.actions'), render: r => (
-                <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                  <a href={getFileUrl(r)} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand-dark hover:underline">{t('radiology.viewFile')}</a>
-                  <a href={getFileUrl(r)} download={r.name} className="text-xs font-medium text-brand-dark hover:underline">{t('radiology.downloadFile')}</a>
-                  <Button variant="ghost" className="!text-danger !px-1 !py-0.5 text-xs" onClick={() => removeFile(r.id)}>{t('radiology.removeFile')}</Button>
-                </div>
-              ),
-            },
-          ]}
-          rows={files}
-        />
+      <div className="bg-surface border border-borderc rounded-xl p-8 text-center flex flex-col items-center gap-3">
+        <p className="text-sm text-muted max-w-md">
+          There is no combined file browser across every request. Open a radiology request to view, download, or upload its files.
+        </p>
+        <Button onClick={() => navigate('/radiology/requests')}>{t('nav.requests')}</Button>
       </div>
     </Layout>
   )

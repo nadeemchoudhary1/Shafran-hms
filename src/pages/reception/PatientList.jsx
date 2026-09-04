@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import DataTable from '../../components/DataTable.jsx'
@@ -7,58 +7,98 @@ import Badge from '../../components/Badge.jsx'
 import Modal from '../../components/Modal.jsx'
 import PatientSearchOrRegister from '../../components/PatientSearchOrRegister.jsx'
 import { Button } from '../../components/FormField.jsx'
-import { useActions } from '../../demo/store/actions.js'
+import * as patientService from '../../api/patientService.js'
+import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
 
 export default function ReceptionPatientList() {
-  const { state } = useActions()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [registerOpen, setRegisterOpen] = useState(false)
+  const [items, setItems] = useState([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const limit = 20
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase()
-    if (!term) return state.patients
-    return state.patients.filter(p =>
-      p.name.toLowerCase().includes(term) || p.id.toLowerCase().includes(term) || p.phone.includes(term))
-  }, [state.patients, q])
+  // Debounced server-side search — never fetch the whole patient
+  // database to filter it client-side (§37).
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    const timer = setTimeout(async () => {
+      try {
+        const result = await patientService.listPatients({ q: q.trim() || undefined, page, limit })
+        if (cancelled) return
+        setItems(result.items)
+        setTotal(result.total)
+      } catch (err) {
+        if (!cancelled) setError(getErrorMessage(err))
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }, q ? 300 : 0)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [q, page, refreshKey])
 
-  function lastVisit(patientId) {
-    const appts = state.appointments.filter(a => a.patientId === patientId)
-      .sort((a, b) => new Date(b.date) - new Date(a.date))
-    return appts[0]?.date
+  function handleRegistered() {
+    setRegisterOpen(false)
+    setPage(1)
+    setRefreshKey(k => k + 1)
   }
-  function doctorName(id) { return state.doctors.find(d => d.id === id)?.name || '—' }
 
   return (
     <Layout title="Patients">
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <SearchInput value={q} onChange={setQ} placeholder="Search by name, MRN or phone…" />
+          <SearchInput value={q} onChange={v => { setQ(v); setPage(1) }} placeholder="Search by name, MRN or phone…" />
           <Button onClick={() => setRegisterOpen(true)}>+ Register New Patient</Button>
         </div>
 
-        <DataTable
-          emptyTitle="No patients found"
-          emptyDescription="Try a different search term."
-          columns={[
-            { key: 'id', label: 'MRN', render: r => <span className="font-mono">{r.id}</span> },
-            { key: 'name', label: 'Patient Name' },
-            { key: 'age', label: 'Age' },
-            { key: 'gender', label: 'Gender' },
-            { key: 'phone', label: 'Phone', render: r => <span className="font-mono text-xs">{r.phone}</span> },
-            { key: 'nationality', label: 'Nationality' },
-            { key: 'department', label: 'Department' },
-            { key: 'lastVisit', label: 'Last Visit', render: r => { const d = lastVisit(r.id); return d ? formatDate(d) : '—' } },
-            { key: 'status', label: 'Status', render: r => <Badge status={r.status} /> },
-          ]}
-          rows={filtered}
-          onRowClick={r => navigate(`/reception/patients/${r.id}`)}
-        />
+        {error ? (
+          <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button variant="secondary" onClick={() => setRefreshKey(k => k + 1)}>Retry</Button>
+          </div>
+        ) : loading ? (
+          <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading patients…</div>
+        ) : (
+          <>
+            <DataTable
+              emptyTitle="No patients found"
+              emptyDescription={q ? 'Try a different search term.' : 'Register the first patient to get started.'}
+              keyField="_id"
+              columns={[
+                { key: 'mrn', label: 'MRN', render: r => <span className="font-mono">{r.mrn}</span> },
+                { key: 'name', label: 'Patient Name' },
+                { key: 'gender', label: 'Gender' },
+                { key: 'phone', label: 'Phone', render: r => <span className="font-mono text-xs">{r.phone}</span> },
+                { key: 'nationality', label: 'Nationality' },
+                { key: 'departmentCode', label: 'Department', render: r => r.departmentCode || '—' },
+                { key: 'createdAt', label: 'Registered', render: r => formatDate(r.createdAt) },
+                { key: 'status', label: 'Status', render: r => <Badge status={r.status} /> },
+              ]}
+              rows={items}
+              onRowClick={r => navigate(`/reception/patients/${r._id}`)}
+            />
+            {total > limit && (
+              <div className="flex items-center justify-between text-sm text-muted">
+                <span>{total} patient{total === 1 ? '' : 's'} total</span>
+                <div className="flex gap-2">
+                  <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Previous</Button>
+                  <Button variant="secondary" disabled={page * limit >= total} onClick={() => setPage(p => p + 1)}>Next →</Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       <Modal open={registerOpen} onClose={() => setRegisterOpen(false)} title="Register New Patient" wide>
-        <PatientSearchOrRegister onDone={() => setRegisterOpen(false)} />
+        <PatientSearchOrRegister onDone={handleRegistered} />
       </Modal>
     </Layout>
   )

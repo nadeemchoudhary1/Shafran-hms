@@ -1,43 +1,53 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import SearchInput from '../../components/SearchInput.jsx'
 import Badge from '../../components/Badge.jsx'
-import { useActions } from '../../demo/store/actions.js'
+import { Button } from '../../components/FormField.jsx'
+import * as prescriptionService from '../../api/prescriptionService.js'
+import * as patientService from '../../api/patientService.js'
+import { getErrorMessage } from '../../api/errors.js'
 
-const APPT_STARTED = ['Arrived', 'Waiting', 'In Consultation']
-const APPT_PENDING = ['Requested', 'Confirmed']
-
-function medicationStatus(state, patient) {
-  const appts = state.appointments.filter(a => a.patientId === patient.id)
-    .sort((a, b) => new Date(b.scheduledAt || b.date) - new Date(a.scheduledAt || a.date))
-  const latestAppt = appts[0]
-  if (!latestAppt) return { label: 'Appointment Pending', appt: null, doctor: null, rx: null }
-  if (APPT_PENDING.includes(latestAppt.status)) return { label: 'Appointment Pending', appt: latestAppt }
-  if (APPT_STARTED.includes(latestAppt.status)) return { label: 'Appointment Started', appt: latestAppt }
-
-  const rx = state.prescriptions.filter(p => p.patientId === patient.id)
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0]
-  if (!rx || !rx.notifiedPharmacy) return { label: 'Prescription Pending', appt: latestAppt, rx }
-  if (rx.status === 'Pending') return { label: 'Prescription Ready', appt: latestAppt, rx }
-  if (rx.status === 'Partially Issued') return { label: 'Medication Pending', appt: latestAppt, rx }
-  if (rx.status === 'Issued') return { label: 'Medication Issued', appt: latestAppt, rx }
-  return { label: 'Appointment Pending', appt: latestAppt, rx }
-}
-
-// Restricted, medication-focused patient list — see blueprint §25/§26.
-// Pharmacist sees only what's needed to run the medication workflow, not the
-// full clinical chart (no doctor notes, no unrelated history).
+// Restricted, medication-focused patient list — real backend data only,
+// built from the same bounded prescriptions page as PrescriptionsList.jsx
+// (never a full hospital patient fetch). The old mock version also
+// showed an "Appointment" column — dropped here: the pharmacist role
+// holds no `appointments.view` permission at all (confirmed in
+// permissionCatalog.js), so that data is genuinely unavailable to this
+// role, not merely hidden by this page.
 export default function PharmacyPatients() {
-  const { state } = useActions()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [rows, setRows] = useState([])
 
-  const filtered = state.patients.filter(p =>
-    !q.trim() || p.name.toLowerCase().includes(q.toLowerCase()) || p.id.toLowerCase().includes(q.toLowerCase()))
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const { items } = await prescriptionService.listPrescriptions({ limit: 100 })
+      const visible = items.filter(r => r.status !== 'Draft')
+      const byPatient = new Map()
+      for (const rx of visible) {
+        const existing = byPatient.get(rx.patientId)
+        if (!existing || new Date(rx.prescribedAt) > new Date(existing.prescribedAt)) byPatient.set(rx.patientId, rx)
+      }
+      const uniqueIds = [...byPatient.keys()]
+      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
+      setRows(uniqueIds.map((pid, i) => ({ patient: patients[i], latestRx: byPatient.get(pid) })).filter(r => r.patient))
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
-  const rows = filtered.map(p => ({ ...p, ms: medicationStatus(state, p) }))
+  useEffect(() => { load() }, [load])
+
+  const term = q.trim().toLowerCase()
+  const filtered = rows.filter(r => !term || r.patient.name.toLowerCase().includes(term) || r.patient.mrn.toLowerCase().includes(term))
 
   return (
     <Layout title="Patients">
@@ -46,20 +56,29 @@ export default function PharmacyPatients() {
           Restricted view — medication-relevant information only. Doctor notes, unrelated history and hospital-wide admin data are not shown here.
         </p>
         <SearchInput value={q} onChange={setQ} placeholder="Search by name or MRN…" />
-        <DataTable
-          emptyTitle="No patients found"
-          columns={[
-            { key: 'id', label: 'MRN', render: r => <span className="font-mono text-xs">{r.id}</span> },
-            { key: 'name', label: 'Patient' },
-            { key: 'age', label: 'Age' },
-            { key: 'appointment', label: 'Appointment', render: r => r.ms.appt ? <Badge status={r.ms.appt.status} /> : <span className="text-muted">—</span> },
-            { key: 'doctor', label: 'Doctor', render: r => state.doctors.find(d => d.id === r.doctorId)?.name || '—' },
-            { key: 'prescription', label: 'Prescription', render: r => r.ms.rx ? <Badge status={r.ms.rx.status} /> : <span className="text-muted">—</span> },
-            { key: 'status', label: 'Medication Status', render: r => <Badge tone={r.ms.label === 'Medication Issued' ? 'success' : r.ms.label.startsWith('Medication') || r.ms.label.startsWith('Prescription Ready') ? 'warning' : 'neutral'}>{r.ms.label}</Badge> },
-          ]}
-          rows={rows}
-          onRowClick={r => r.ms.rx && navigate(`/pharmacy/prescriptions/${r.ms.rx.id}`)}
-        />
+
+        {error ? (
+          <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button variant="secondary" onClick={load}>Retry</Button>
+          </div>
+        ) : loading ? (
+          <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading patients…</div>
+        ) : (
+          <DataTable
+            keyField="_id"
+            emptyTitle="No patients found"
+            columns={[
+              { key: 'mrn', label: 'MRN', render: r => <span className="font-mono text-xs">{r.patient.mrn}</span> },
+              { key: 'name', label: 'Patient', render: r => r.patient.name },
+              { key: 'age', label: 'Age', render: r => r.patient.age ?? '—' },
+              { key: 'medicines', label: 'Medicines', render: r => r.latestRx.items.map(i => i.name).join(', ') },
+              { key: 'status', label: 'Medication Status', render: r => <Badge status={r.latestRx.status} /> },
+            ]}
+            rows={filtered.map(r => ({ ...r, _id: r.patient._id }))}
+            onRowClick={r => navigate(`/pharmacy/prescriptions/${r.latestRx._id}`)}
+          />
+        )}
       </div>
     </Layout>
   )

@@ -1,30 +1,58 @@
-import React from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import StatCard from '../../components/StatCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
 import { useActions } from '../../demo/store/actions.js'
+import * as ipdService from '../../api/ipdService.js'
+import * as patientService from '../../api/patientService.js'
+import { getErrorMessage } from '../../api/errors.js'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
-import { bedLabel } from '../../demo/data/wards.js'
-import { todayISO } from '../../utils/dates.js'
 
-// Combined OPD + IPD overview for Nursing / Ward Staff — see blueprint §1.
+// Step 14F — IPD section is real backend data (GET /ipd/admissions,
+// status:'Active'). The OPD section and nursing Tasks section below
+// stay mock: the `nursing` role holds no `appointments.view` permission
+// at all (confirmed in permissionCatalog.js), so there is no authorized
+// way for this role to fetch OPD/appointment data from the real
+// backend — see the Step 14F report. Tasks stays out of scope for this
+// step regardless.
 export default function NursingDashboard() {
   const { state } = useActions()
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const today = todayISO()
 
-  const todaysAppts = state.appointments.filter(a => a.date === today)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [admitted, setAdmitted] = useState([])
+  const [patientById, setPatientById] = useState({})
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const { items } = await ipdService.listAdmissions({ status: 'Active', limit: 100 })
+      setAdmitted(items)
+      const uniqueIds = [...new Set(items.map(a => a.patientId))]
+      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
+      setPatientById(Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])))
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  const todaysAppts = state.appointments.filter(a => a.date === new Date().toISOString().slice(0, 10))
   const waiting = todaysAppts.filter(a => ['Arrived', 'Waiting'].includes(a.status))
   const inConsultation = todaysAppts.filter(a => a.status === 'In Consultation')
   const completed = todaysAppts.filter(a => a.status === 'Completed')
-  const admitted = state.ipdAdmissions.filter(a => a.status === 'Admitted')
   const myTasks = state.tasks.filter(t2 => t2.assignedTo === 'U-NURSE-1' && t2.status !== 'Completed')
 
-  function patientName(id) { return state.patients.find(p => p.id === id)?.name || '—' }
-  function doctorName(id) { return state.doctors.find(d => d.id === id)?.name || '—' }
+  function mockPatientName(id) { return state.patients.find(p => p.id === id)?.name || '—' }
+  function mockDoctorName(id) { return state.doctors.find(d => d.id === id)?.name || '—' }
 
   return (
     <Layout title={t('nav.dashboard')}>
@@ -39,13 +67,16 @@ export default function NursingDashboard() {
 
         <div className="grid lg:grid-cols-2 gap-5">
           <section>
-            <h2 className="font-display text-base font-semibold text-ink mb-3">{t('opd.title')}</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-base font-semibold text-ink">{t('opd.title')}</h2>
+              <span className="text-xs text-muted">Demo data — see report</span>
+            </div>
             <DataTable
               emptyTitle="No OPD patients today"
               columns={[
                 { key: 'time', label: t('common.time'), render: r => <span className="font-mono">{r.time}</span> },
-                { key: 'patient', label: t('common.patient'), render: r => patientName(r.patientId) },
-                { key: 'doctor', label: t('common.doctor'), render: r => doctorName(r.doctorId) },
+                { key: 'patient', label: t('common.patient'), render: r => mockPatientName(r.patientId) },
+                { key: 'doctor', label: t('common.doctor'), render: r => mockDoctorName(r.doctorId) },
                 { key: 'status', label: t('common.status'), render: r => <Badge status={r.status} /> },
               ]}
               rows={todaysAppts.slice(0, 6)}
@@ -55,16 +86,21 @@ export default function NursingDashboard() {
 
           <section>
             <h2 className="font-display text-base font-semibold text-ink mb-3">{t('ipd.admittedPatients')}</h2>
-            <DataTable
-              emptyTitle="No admitted patients"
-              columns={[
-                { key: 'patient', label: t('common.patient'), render: r => patientName(r.patientId) },
-                { key: 'bed', label: t('ipd.bed'), render: r => bedLabel(r.bedId) },
-                { key: 'doctor', label: t('ipd.attendingDoctor'), render: r => doctorName(r.attendingDoctorId) },
-              ]}
-              rows={admitted.slice(0, 6)}
-              onRowClick={r => navigate(`/nursing/ipd/${r.id}`)}
-            />
+            {error ? (
+              <p className="text-sm text-danger">{error}</p>
+            ) : (
+              <DataTable
+                keyField="_id"
+                emptyTitle="No admitted patients"
+                columns={[
+                  { key: 'patient', label: t('common.patient'), render: r => patientById[r.patientId]?.name || '—' },
+                  { key: 'admissionNo', label: t('ipd.admissionNo'), render: r => <span className="font-mono text-xs">{r.admissionNo}</span> },
+                  { key: 'status', label: t('common.status'), render: r => <Badge status={r.status} /> },
+                ]}
+                rows={loading ? [] : admitted.slice(0, 6)}
+                onRowClick={r => navigate(`/nursing/ipd/${r._id}`)}
+              />
+            )}
           </section>
         </div>
 

@@ -4,6 +4,7 @@
 export const NAV = {
   admin: [
     { to: '/admin', labelKey: 'nav.dashboard', icon: '◆', end: true },
+    { to: '/admin/users', labelKey: 'nav.users', icon: '☺' },
     { to: '/admin/patients', labelKey: 'nav.patients', icon: '▤' },
     { to: '/admin/appointments', labelKey: 'nav.appointments', icon: '◷' },
     { to: '/admin/workflow', labelKey: 'nav.patientJourney', icon: '⇥' },
@@ -78,6 +79,7 @@ export const NAV = {
     { to: '/patient/reports', labelKey: 'nav.reports', icon: '⚗' },
     { to: '/patient/prescriptions', labelKey: 'nav.prescriptionsAndMedicines', icon: '⚕' },
     { to: '/patient/follow-ups', labelKey: 'nav.followUps', icon: '↻' },
+    { to: '/patient/billing', labelKey: 'nav.billing', icon: '▦' },
     { to: '/patient/profile', labelKey: 'nav.profile', icon: '☺' },
   ],
   worker: [

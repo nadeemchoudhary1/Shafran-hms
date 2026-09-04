@@ -1,32 +1,48 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useActions } from '../demo/store/actions.js'
+import * as patientService from '../api/patientService.js'
+import { getErrorMessage } from '../api/errors.js'
 import RegisterPatientForm from './RegisterPatientForm.jsx'
 import Badge from './Badge.jsx'
 import { Field, Input, Button } from './FormField.jsx'
 
-// Search-first registration flow — see blueprint §28/§30. Reception always
-// checks for an existing patient before creating a new MRN, which is what
-// keeps the demo's "one patient record, many routes in" story consistent.
+// Search-first registration flow (Step 14 §9): reception always checks
+// for an existing patient — via the real backend search — before
+// creating a new record, which is what the backend's own MRN-uniqueness
+// and duplicate-detection design assumes.
 export default function PatientSearchOrRegister({ onDone }) {
-  const { state } = useActions()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
+  const [matches, setMatches] = useState([])
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState('')
   const [searched, setSearched] = useState(false)
   const [creating, setCreating] = useState(false)
 
-  const term = q.trim().toLowerCase()
-  const matches = term
-    ? state.patients.filter(p =>
-      p.id.toLowerCase().includes(term) ||
-      p.name.toLowerCase().includes(term) ||
-      p.phone.includes(q.trim()) ||
-      (p.passportId && p.passportId.toLowerCase().includes(term)))
-    : []
+  useEffect(() => {
+    const term = q.trim()
+    if (!term) { setMatches([]); setSearched(false); return }
+    let cancelled = false
+    setSearching(true)
+    setSearchError('')
+    const timer = setTimeout(async () => {
+      try {
+        const results = await patientService.searchPatients(term)
+        if (cancelled) return
+        setMatches(results)
+        setSearched(true)
+      } catch (err) {
+        if (!cancelled) setSearchError(getErrorMessage(err))
+      } finally {
+        if (!cancelled) setSearching(false)
+      }
+    }, 300)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [q])
 
   function openExisting(patient) {
     onDone?.()
-    navigate(`/reception/patients/${patient.id}`)
+    navigate(`/reception/patients/${patient._id}`)
   }
 
   if (creating) {
@@ -41,18 +57,21 @@ export default function PatientSearchOrRegister({ onDone }) {
   return (
     <div className="flex flex-col gap-4">
       <Field label="Search by MRN, name, phone or passport/ID">
-        <Input autoFocus value={q} onChange={e => { setQ(e.target.value); setSearched(true) }} placeholder="e.g. SH-000001, Arman Karim, +992 ..." />
+        <Input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="e.g. SH-000001, Arman Karim, +992 ..." />
       </Field>
 
-      {searched && term && (
+      {searching && <p className="text-sm text-muted">Searching…</p>}
+      {searchError && <p className="text-sm text-danger">{searchError}</p>}
+
+      {!searching && searched && (
         matches.length > 0 ? (
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium text-ink">Existing patient{matches.length > 1 ? 's' : ''} found:</p>
             {matches.map(p => (
-              <div key={p.id} className="flex items-center justify-between gap-3 border border-borderc rounded-lg p-3">
+              <div key={p._id} className="flex items-center justify-between gap-3 border border-borderc rounded-lg p-3">
                 <div>
-                  <p className="text-sm font-medium text-ink">{p.name} <span className="font-mono text-xs text-muted">— {p.id}</span></p>
-                  <p className="text-xs text-muted mt-0.5">{p.phone} · {p.department} <Badge status={p.status} /></p>
+                  <p className="text-sm font-medium text-ink">{p.name} <span className="font-mono text-xs text-muted">— {p.mrn}</span></p>
+                  <p className="text-xs text-muted mt-0.5">{p.phone} · {p.departmentCode || '—'} <Badge status={p.status} /></p>
                 </div>
                 <Button onClick={() => openExisting(p)}>Open Profile</Button>
               </div>

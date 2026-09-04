@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import StatCard from '../../components/StatCard.jsx'
@@ -7,7 +7,15 @@ import Badge from '../../components/Badge.jsx'
 import { useActions } from '../../demo/store/actions.js'
 import { inventoryStatus } from '../../demo/data/inventory.js'
 import { todayISO, timeAgo } from '../../utils/dates.js'
+import * as auditService from '../../api/auditService.js'
+import * as userService from '../../api/userService.js'
+import { getErrorMessage } from '../../api/errors.js'
 
+// Step 14J — only the "Recent System Activity" section below is now
+// backed by the real AuditLog API (bounded to the 8 most recent
+// records). Every StatCard and the "Today's Appointments" table on
+// this page remain demo-store-backed as before — out of scope for
+// this step, which is Audit Logs + Admin Activity only.
 export default function AdminDashboard() {
   const { state } = useActions()
   const navigate = useNavigate()
@@ -23,7 +31,33 @@ export default function AdminDashboard() {
   const overdueTasks = state.tasks.filter(t => t.status !== 'Completed' && new Date(t.dueDate) < new Date(today))
   const staffTasks = state.tasks.filter(t => t.status !== 'Completed')
 
-  const recentActivity = [...state.auditLogs].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 8)
+  const [recentActivity, setRecentActivity] = useState([])
+  const [actorById, setActorById] = useState({})
+  const [activityLoading, setActivityLoading] = useState(true)
+  const [activityError, setActivityError] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadActivity() {
+      setActivityLoading(true)
+      setActivityError(null)
+      try {
+        const { items } = await auditService.listAuditLogs({ limit: 8 })
+        if (cancelled) return
+        setRecentActivity(items)
+        const uniqueActorIds = [...new Set(items.map(a => a.actorUserId).filter(Boolean))]
+        const actors = await Promise.all(uniqueActorIds.map(uid => userService.getUser(uid).catch(() => null)))
+        if (cancelled) return
+        setActorById(Object.fromEntries(uniqueActorIds.map((uid, i) => [uid, actors[i]])))
+      } catch (err) {
+        if (!cancelled) setActivityError(getErrorMessage(err))
+      } finally {
+        if (!cancelled) setActivityLoading(false)
+      }
+    }
+    loadActivity()
+    return () => { cancelled = true }
+  }, [])
 
   return (
     <Layout title="Hospital Overview">
@@ -45,13 +79,22 @@ export default function AdminDashboard() {
           <section>
             <h2 className="font-display text-base font-semibold text-ink mb-3">Recent System Activity</h2>
             <div className="bg-surface border border-borderc rounded-xl shadow-card divide-y divide-borderc">
-              {recentActivity.map(a => (
-                <div key={a.id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm">
+              {activityLoading && <p className="text-sm text-muted text-center py-6">Loading…</p>}
+              {activityError && (
+                <div className="text-center py-6 px-4">
+                  <p className="text-sm text-danger">{activityError}</p>
+                </div>
+              )}
+              {!activityLoading && !activityError && recentActivity.length === 0 && (
+                <p className="text-sm text-muted text-center py-6">No recent activity.</p>
+              )}
+              {!activityLoading && !activityError && recentActivity.map(a => (
+                <div key={a._id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm">
                   <div className="min-w-0">
-                    <p className="text-ink truncate">{a.action} <span className="text-muted font-mono text-xs">· {a.entityId}</span></p>
-                    <p className="text-xs text-muted">by {a.by}</p>
+                    <p className="text-ink truncate">{a.action} {a.resourceId && <span className="text-muted font-mono text-xs">· {a.resourceId}</span>}</p>
+                    <p className="text-xs text-muted">by {actorById[a.actorUserId]?.name || (a.actorUserId ? '—' : 'System')}</p>
                   </div>
-                  <span className="text-xs text-muted shrink-0 font-mono">{timeAgo(a.at)}</span>
+                  <span className="text-xs text-muted shrink-0 font-mono">{timeAgo(a.timestamp)}</span>
                 </div>
               ))}
             </div>

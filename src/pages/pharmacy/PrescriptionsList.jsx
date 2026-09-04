@@ -1,48 +1,81 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import SearchInput from '../../components/SearchInput.jsx'
 import Badge from '../../components/Badge.jsx'
-import { useActions } from '../../demo/store/actions.js'
-import { formatDate } from '../../utils/dates.js'
+import { Button } from '../../components/FormField.jsx'
+import * as prescriptionService from '../../api/prescriptionService.js'
+import * as patientService from '../../api/patientService.js'
+import { getErrorMessage } from '../../api/errors.js'
 
+// Step 14E — real backend data only (one bounded page, limit 100). No
+// backend "search by patient name" param exists on this endpoint, so
+// the search box only narrows the already-fetched page (same pattern as
+// Lab/Radiology's staff lists from Step 14D). Doctor name isn't shown —
+// the endpoint returns a raw doctorId with no populate option, and
+// pharmacist holds no users.view to resolve it.
 export default function PharmacyPrescriptionsList() {
-  const { state } = useActions()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [prescriptions, setPrescriptions] = useState([])
+  const [patientById, setPatientById] = useState({})
 
-  function patientName(id) { return state.patients.find(p => p.id === id)?.name || '—' }
-  function doctorName(id) { return state.doctors.find(d => d.id === id)?.name || '—' }
-  function appointmentStatus(patientId) {
-    const appts = state.appointments.filter(a => a.patientId === patientId).sort((a, b) => new Date(b.date) - new Date(a.date))
-    return appts[0]?.status || '—'
-  }
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const { items } = await prescriptionService.listPrescriptions({ limit: 100 })
+      const visible = items.filter(r => r.status !== 'Draft')
+      setPrescriptions(visible)
+      const uniqueIds = [...new Set(visible.map(r => r.patientId))]
+      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
+      setPatientById(Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])))
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
-  const visible = state.prescriptions.filter(r => r.notifiedPharmacy)
-  const filtered = visible.filter(r => {
-    if (!q.trim()) return true
-    const term = q.toLowerCase()
-    return patientName(r.patientId).toLowerCase().includes(term) || r.patientId.toLowerCase().includes(term)
-  }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  useEffect(() => { load() }, [load])
+
+  const term = q.trim().toLowerCase()
+  const filtered = prescriptions.filter(r => {
+    if (!term) return true
+    const p = patientById[r.patientId]
+    return p?.name?.toLowerCase().includes(term) || p?.mrn?.toLowerCase().includes(term)
+  }).sort((a, b) => new Date(b.prescribedAt) - new Date(a.prescribedAt))
 
   return (
     <Layout title="Prescriptions">
       <div className="flex flex-col gap-4">
         <SearchInput value={q} onChange={setQ} placeholder="Search by patient or MRN…" />
-        <DataTable
-          emptyTitle="No prescriptions"
-          columns={[
-            { key: 'patient', label: 'Patient', render: r => patientName(r.patientId) },
-            { key: 'age', label: 'Age', render: r => state.patients.find(p => p.id === r.patientId)?.age },
-            { key: 'appt', label: 'Appointment', render: r => <Badge status={appointmentStatus(r.patientId)} /> },
-            { key: 'doctor', label: 'Doctor', render: r => doctorName(r.doctorId) },
-            { key: 'medicines', label: 'Medicines', render: r => r.medicines.map(m => m.name).join(', ') },
-            { key: 'status', label: 'Medication Status', render: r => <Badge status={r.status} /> },
-          ]}
-          rows={filtered}
-          onRowClick={r => navigate(`/pharmacy/prescriptions/${r.id}`)}
-        />
+
+        {error ? (
+          <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button variant="secondary" onClick={load}>Retry</Button>
+          </div>
+        ) : loading ? (
+          <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading prescriptions…</div>
+        ) : (
+          <DataTable
+            keyField="_id"
+            emptyTitle="No prescriptions"
+            columns={[
+              { key: 'patient', label: 'Patient', render: r => patientById[r.patientId]?.name || '—' },
+              { key: 'mrn', label: 'MRN', render: r => <span className="font-mono text-xs">{patientById[r.patientId]?.mrn || '—'}</span> },
+              { key: 'age', label: 'Age', render: r => patientById[r.patientId]?.age ?? '—' },
+              { key: 'medicines', label: 'Medicines', render: r => r.items.map(i => i.name).join(', ') },
+              { key: 'status', label: 'Medication Status', render: r => <Badge status={r.status} /> },
+            ]}
+            rows={filtered}
+            onRowClick={r => navigate(`/pharmacy/prescriptions/${r._id}`)}
+          />
+        )}
       </div>
     </Layout>
   )

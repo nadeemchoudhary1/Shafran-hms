@@ -1,27 +1,50 @@
 import React, { useState } from 'react'
 import { useAuth } from '../demo/store/AuthContext.jsx'
 import { useTranslation } from '../i18n/I18nContext.jsx'
+import * as authService from '../api/authService.js'
+import { setAccessToken } from '../api/client.js'
+import { getErrorMessage } from '../api/errors.js'
 import { Field, Input, Button } from './FormField.jsx'
 
 // Full-screen lock screen for the Billing role — see blueprint §2 "BILLING
 // SECURITY". Renders on top of (and visually obscures) the billing UI; it
 // never unmounts the page underneath, so in-progress form state survives
-// unlock. DEMO ONLY: unlock checks the demo password/PIN client-side. A real
-// build must verify this server-side against the active session.
+// unlock.
+//
+// Step 14G: the original demo unlock compared the typed value against
+// `currentUser.password`/`currentUser.pin` — fields the real backend user
+// object never carries (no plaintext password is ever kept anywhere after
+// login, and the User model has no `pin` field), so that check could never
+// succeed once real auth replaced the mock store. Unlock now re-verifies
+// the typed password against the real backend via the same
+// authService.login() used at sign-in — this is a genuine server-side
+// check, not a client-side comparison, and is a strictly stronger
+// guarantee than the demo version it replaces. It intentionally does not
+// change the session/permission model otherwise: a successful re-login
+// simply confirms the current user's own password and refreshes the
+// in-memory access token to match the rotated refresh cookie.
 export default function BillingLockOverlay({ onUnlock }) {
   const { currentUser } = useAuth()
   const { t } = useTranslation()
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
+  const [verifying, setVerifying] = useState(false)
 
-  function handleUnlock(e) {
+  async function handleUnlock(e) {
     e.preventDefault()
-    if (value === currentUser.password || (currentUser.pin && value === currentUser.pin)) {
+    if (!value) return
+    setVerifying(true)
+    setError('')
+    try {
+      const identifier = currentUser.email || currentUser.phone
+      const { accessToken } = await authService.login(identifier, value)
+      setAccessToken(accessToken)
       setValue('')
-      setError('')
       onUnlock()
-    } else {
-      setError(t('billing.wrongCredentials'))
+    } catch (err) {
+      setError(err.isUnauthorized ? t('billing.wrongCredentials') : getErrorMessage(err))
+    } finally {
+      setVerifying(false)
     }
   }
 
@@ -33,14 +56,12 @@ export default function BillingLockOverlay({ onUnlock }) {
         <p className="text-sm text-muted mb-6">{t('billing.lockMessage')}</p>
 
         <form onSubmit={handleUnlock} className="flex flex-col gap-3 text-left">
-          <Field label={t('billing.enterPassword')} hint={t('billing.enterPin')}>
-            <Input type="password" autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder="••••••••" />
+          <Field label={t('billing.enterPassword')}>
+            <Input type="password" autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder="••••••••" disabled={verifying} />
           </Field>
           {error && <p className="text-sm text-danger">{error}</p>}
-          <Button type="submit" className="w-full mt-1">{t('billing.unlock')}</Button>
+          <Button type="submit" className="w-full mt-1" disabled={verifying || !value}>{verifying ? t('common.loading') : t('billing.unlock')}</Button>
         </form>
-
-        <p className="text-[11px] text-muted mt-6 leading-relaxed">{t('billing.demoSecurityNotice')}</p>
       </div>
     </div>
   )

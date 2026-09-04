@@ -1,55 +1,97 @@
-import React from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import StatCard from '../../components/StatCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
-import { useActions } from '../../demo/store/actions.js'
-import { inventoryStatus } from '../../demo/data/inventory.js'
+import { Button } from '../../components/FormField.jsx'
+import * as prescriptionService from '../../api/prescriptionService.js'
+import * as pharmacyService from '../../api/pharmacyService.js'
+import * as patientService from '../../api/patientService.js'
+import { getErrorMessage } from '../../api/errors.js'
 import { todayISO, formatDate } from '../../utils/dates.js'
 
+// Step 14E — real backend data only. `listPrescriptions` isn't scoped to
+// a single doctor/patient for the `pharmacist` role (any pharmacist may
+// process any finalized prescription) — this fetches one bounded page
+// (limit 100) via the real endpoint, never the full hospital dataset.
+// Inventory status (Normal/Low Stock/Near Expiry/Expired) is always the
+// backend's own `batch.stockStatus`, never recomputed here.
 export default function PharmacyDashboard() {
-  const { state } = useActions()
   const navigate = useNavigate()
-  const today = todayISO()
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [pending, setPending] = useState([])
+  const [issuesTodayCount, setIssuesTodayCount] = useState(0)
+  const [batchCounts, setBatchCounts] = useState({ 'Low Stock': 0, 'Near Expiry': 0, Expired: 0 })
+  const [patientById, setPatientById] = useState({})
 
-  const visibleRx = state.prescriptions.filter(r => r.notifiedPharmacy)
-  const pending = visibleRx.filter(r => r.status === 'Pending' || r.status === 'Partially Issued')
-  const todaysIssues = state.medicineIssues.filter(i => i.issuedAt.slice(0, 10) === today)
-  const invWithStatus = state.inventory.map(i => ({ ...i, computedStatus: inventoryStatus(i, today) }))
-  const lowStock = invWithStatus.filter(i => i.computedStatus === 'Low Stock')
-  const nearExpiry = invWithStatus.filter(i => i.computedStatus === 'Near Expiry')
-  const expired = invWithStatus.filter(i => i.computedStatus === 'Expired')
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const today = todayISO()
+      const [finalized, partial, batches, issues] = await Promise.all([
+        prescriptionService.listPrescriptions({ status: 'Finalized', limit: 100 }),
+        prescriptionService.listPrescriptions({ status: 'Partially Dispensed', limit: 100 }),
+        pharmacyService.listBatches({ limit: 100 }),
+        pharmacyService.listMedicineIssues({ limit: 100 }),
+      ])
+      const rxItems = [...finalized.items, ...partial.items]
+      setPending(rxItems)
+      setIssuesTodayCount(issues.items.filter(i => i.issuedAt.slice(0, 10) === today).length)
+      setBatchCounts({
+        'Low Stock': batches.items.filter(b => b.stockStatus === 'Low Stock').length,
+        'Near Expiry': batches.items.filter(b => b.stockStatus === 'Near Expiry').length,
+        Expired: batches.items.filter(b => b.stockStatus === 'Expired').length,
+      })
+      const uniqueIds = [...new Set(rxItems.map(r => r.patientId))]
+      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
+      setPatientById(Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])))
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
-  function patientName(id) { return state.patients.find(p => p.id === id)?.name || '—' }
-  function doctorName(id) { return state.doctors.find(d => d.id === id)?.name || '—' }
+  useEffect(() => { load() }, [load])
+
+  if (loading) return <Layout title="Pharmacy — Overview"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (error) {
+    return (
+      <Layout title="Pharmacy — Overview">
+        <p className="text-sm text-danger mb-3">{error}</p>
+        <Button variant="secondary" onClick={load}>Retry</Button>
+      </Layout>
+    )
+  }
 
   return (
     <Layout title="Pharmacy — Overview">
       <div className="flex flex-col gap-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <StatCard label="Pending Prescriptions" value={pending.length} />
-          <StatCard label="Today's Issues" value={todaysIssues.length} />
-          <StatCard label="Low Stock" value={lowStock.length} tone={lowStock.length ? 'warning' : 'ink'} />
-          <StatCard label="Near Expiry" value={nearExpiry.length} tone={nearExpiry.length ? 'saffron' : 'ink'} />
-          <StatCard label="Expired" value={expired.length} tone={expired.length ? 'danger' : 'ink'} />
+          <StatCard label="Today's Issues" value={issuesTodayCount} />
+          <StatCard label="Low Stock" value={batchCounts['Low Stock']} tone={batchCounts['Low Stock'] ? 'warning' : 'ink'} />
+          <StatCard label="Near Expiry" value={batchCounts['Near Expiry']} tone={batchCounts['Near Expiry'] ? 'saffron' : 'ink'} />
+          <StatCard label="Expired" value={batchCounts.Expired} tone={batchCounts.Expired ? 'danger' : 'ink'} />
         </div>
 
         <section>
           <h2 className="font-display text-base font-semibold text-ink mb-3">Pending Prescriptions</h2>
           <DataTable
-            emptyTitle="No prescriptions received yet"
-            emptyDescription="Requests appear here once a doctor sends them via Demo Forward."
+            keyField="_id"
+            emptyTitle="No prescriptions pending"
             columns={[
-              { key: 'id', label: 'Rx ID', render: r => <span className="font-mono text-xs">{r.id}</span> },
-              { key: 'patient', label: 'Patient', render: r => patientName(r.patientId) },
-              { key: 'doctor', label: 'Doctor', render: r => doctorName(r.doctorId) },
-              { key: 'medicines', label: 'Medicines', render: r => r.medicines.map(m => m.name).join(', ') },
-              { key: 'date', label: 'Date', render: r => formatDate(r.createdAt) },
+              { key: 'patient', label: 'Patient', render: r => patientById[r.patientId]?.name || '—' },
+              { key: 'mrn', label: 'MRN', render: r => <span className="font-mono text-xs">{patientById[r.patientId]?.mrn || '—'}</span> },
+              { key: 'medicines', label: 'Medicines', render: r => r.items.map(i => i.name).join(', ') },
+              { key: 'date', label: 'Date', render: r => formatDate(r.prescribedAt) },
               { key: 'status', label: 'Status', render: r => <Badge status={r.status} /> },
             ]}
-            rows={pending}
-            onRowClick={r => navigate(`/pharmacy/prescriptions/${r.id}`)}
+            rows={pending.sort((a, b) => new Date(a.prescribedAt) - new Date(b.prescribedAt))}
+            onRowClick={r => navigate(`/pharmacy/prescriptions/${r._id}`)}
           />
         </section>
       </div>

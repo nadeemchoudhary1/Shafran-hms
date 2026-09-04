@@ -21,11 +21,13 @@ export default function AdminSettings() {
     <Layout title={t('nav.settings')}>
       <div className="flex flex-col gap-5 max-w-2xl">
         <section className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
-          <h3 className="font-display font-semibold text-ink mb-2">About This Demo</h3>
+          <h3 className="font-display font-semibold text-ink mb-2">About This System</h3>
           <p className="text-sm text-muted leading-relaxed">
-            Shafran Hospital HMS — interactive frontend demo. All data is mock/dummy and lives in your
-            browser's local storage; nothing is sent to a real server yet. See the README for the
-            planned MERN (MongoDB, Express, React, Node) + Firebase Storage backend migration path.
+            Shafran Hospital HMS. Patients, appointments, clinical records, lab/radiology, pharmacy,
+            IPD/OPD, billing, hospital inventory, tasks, notifications and audit logs are all backed by
+            the real MongoDB-backed API — actions here are saved to the server, not to this browser.
+            A small number of legacy cross-module admin overview pages (Patient Journey, Reports,
+            Workflow) still show sample data and are not yet wired to live data.
           </p>
         </section>
 
@@ -36,10 +38,11 @@ export default function AdminSettings() {
         </section>
 
         <section className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
-          <h3 className="font-display font-semibold text-ink mb-2">Reset Demo Data</h3>
+          <h3 className="font-display font-semibold text-ink mb-2">Reset Sample Data</h3>
           <p className="text-sm text-muted mb-4">
-            Restores every module (patients, appointments, billing, inventory, radiology, IPD/OPD, tasks) to its
-            original seeded state. This cannot be undone.
+            Resets only the local sample data still used by the legacy Patient Journey/Reports/Workflow
+            overview pages. This does not affect real patients, appointments, billing, inventory, or any
+            other data stored on the server.
           </p>
           {!confirming ? (
             <Button variant="danger" onClick={() => setConfirming(true)}>Reset Demo Data</Button>

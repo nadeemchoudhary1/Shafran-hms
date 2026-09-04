@@ -1,0 +1,50 @@
+{
+  "name": "shafran-hms-backend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Shafran HMS backend API (Express + MongoDB)",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "seed:reference": "node src/seed/seedReferenceData.js",
+    "seed:admin": "node src/seed/seedAdmin.js",
+    "seed:patients": "node src/seed/seedPatients.js",
+    "seed:appointments": "node src/seed/seedAppointments.js",
+    "seed:consultations": "node src/seed/seedConsultations.js",
+    "seed:lab": "node src/seed/seedLab.js",
+    "seed:radiology": "node src/seed/seedRadiology.js",
+    "seed:pharmacy": "node src/seed/seedPharmacy.js",
+    "seed:ipd": "node src/seed/seedIpd.js",
+    "seed:billing": "node src/seed/seedBilling.js",
+    "seed:hospital-inventory": "node src/seed/seedHospitalInventory.js",
+    "seed:tasks": "node src/seed/seedTasks.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-mongo-sanitize": "^2.2.0",
+    "express-rate-limit": "^7.4.0",
+    "firebase-admin": "^12.5.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.6.0",
+    "multer": "^2.0.0",
+    "pino": "^9.4.0",
+    "pino-http": "^10.3.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^11.2.0"
+  },
+  "overrides": {
+    "qs": "^6.16.0"
+  }
+}

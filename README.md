@@ -1,98 +1,135 @@
-# Shafran Hospital — HMS Interactive Demo
+# Shafran Hospital — HMS
 
-A realistic, click-through frontend prototype of the Shafran Hospital
-Hospital Management System. Every role operates on the **same shared
-mock hospital state** — register a patient as Reception and they're
-immediately visible to Doctor, Admin, and (once notified) Lab and
-Pharmacy, exactly as the finished system will behave.
+A realistic, click-through frontend for the Shafran Hospital Management
+System, now being progressively connected to the real Node/Express +
+MongoDB backend in `backend/` (Steps 1-13 of the build roadmap).
 
-This is a **frontend-only demo**. There is no backend yet — all data
-lives in memory and is mirrored to `localStorage` so it survives a
-page refresh. See "Moving to production" below for how this plugs
-into a real API later.
+**Current state (Step 14 — Frontend API Integration, in progress):**
+Authentication, Patients, Appointments/Visits, and Admin User Management
+are wired to the real backend. Every other module (Lab, Radiology,
+Pharmacy, IPD/Nursing, Billing, Hospital Inventory, Tasks, Notifications,
+Audit, and the Doctor/Patient-portal views) still runs on the original
+in-memory demo store (`src/demo/store/`) pending its own integration
+pass — see "Module integration status" below.
 
 ## Getting started
 
+You need **both** the backend and frontend running.
+
+**1. Backend** (see `backend/README.md` for full setup):
+
 ```bash
+cd backend
 npm install
-npm run dev
+cp .env.example .env   # fill in a real MongoDB URI, JWT secrets, etc.
+npm run seed:admin
+npm run dev             # listens on http://localhost:5000 by default
 ```
 
-Then open the printed local URL (typically `http://localhost:5173`).
+**2. Frontend**, from the repo root:
 
-## Demo accounts
+```bash
+npm install
+cp .env.example .env    # VITE_API_BASE_URL defaults to http://localhost:5000/api
+npm run dev              # http://localhost:5173
+```
 
-All accounts use the password `demo123`. The login screen has
-tap-to-fill buttons for each one.
+The backend's default `CLIENT_URL` (`http://localhost:5173`) already
+matches Vite's default port, so local CORS works with no extra
+configuration.
 
-| Role          | Email                        |
-|---------------|-------------------------------|
-| Admin         | admin@shafran-demo.com        |
-| Receptionist  | reception@shafran-demo.com    |
-| Doctor        | doctor@shafran-demo.com       |
-| Laboratory    | lab@shafran-demo.com          |
-| Pharmacist    | pharmacy@shafran-demo.com     |
-| Worker        | worker@shafran-demo.com       |
-| Patient       | patient@shafran-demo.com      |
+## Logging in
 
-## Suggested walkthrough (matches the acceptance test)
+There are no built-in demo accounts anymore — login now authenticates
+against the real backend. Create your first account via
+`npm run seed:admin` in `backend/` (reads `ADMIN_EMAIL`/`ADMIN_PASSWORD`
+from `backend/.env`), then use the Admin's **Users** page
+(`/admin/users`) to create Reception/Doctor/Lab/etc. accounts, or use
+the "Create Patient Account" link on the login screen to self-register
+as a patient.
 
-1. **Reception** — register a new patient, then create an appointment for them.
-2. **Doctor** — open the new appointment, review the patient, complete a
-   consultation, order a lab test, create a prescription, then click
-   **DEMO FORWARD** to simulate the requests reaching Lab and Pharmacy.
-3. **Laboratory** — the order now appears; walk it through
-   Pending → Sample Collected → Testing → Result Entered → Verify Report.
-4. **Doctor** — the verified report is now visible on the patient chart.
-5. **Pharmacist** — the prescription is now visible; select a batch and
-   issue the medicine (inventory decreases live).
-6. **Patient** — log in as the demo patient to see the appointment,
-   consultation status, lab report, prescription and medicine status.
-7. **Admin** — see the full patient journey, staff activity, audit trail
-   and every open task.
-8. **Worker** — see only assigned tasks and update their status; Admin
-   sees the update reflected immediately.
+## Module integration status
 
-## "DEMO FORWARD"
+| Module | Status |
+|---|---|
+| Authentication (login/logout/session restore) | ✅ Real API |
+| Patients (search, register, profile) | ✅ Real API |
+| Appointments (create, status, reschedule) | ✅ Real API |
+| Admin → Users (list, create, role/status, credential reset) | ✅ Real API |
+| Everything else (Lab, Radiology, Pharmacy, IPD/Nursing, Billing, Hospital Inventory, Tasks, Notifications, Audit, Doctor/Patient-portal views) | 🔶 Still on the in-memory demo store |
 
-A temporary button in the header, unique to this demo build. It
-simulates the *next external event* a role would normally receive from
-another department (e.g. "Lab has received the new test request") —
-it never completes another user's manual steps for them.
+For a still-mock-store module, refreshing the page or logging in as a
+different role does **not** reset it to fake defaults on its own — it
+just isn't reading from the real backend yet. Connecting the remaining
+modules follows the same pattern already established for Patients/
+Appointments (see "Frontend architecture" below) and is picked up in a
+later pass.
 
-## Resetting the demo
-
-Demo data persists in your browser's `localStorage`. To start over,
-clear the `shafran-demo-state` and `shafran-demo-session` keys for
-this site (e.g. via your browser's DevTools → Application → Local
-Storage), then refresh.
-
-## Project structure
+## Frontend architecture
 
 ```
 src/
+  api/            Centralized API layer (Step 14 §1)
+    client.js       fetch wrapper: base URL, auth header, credentials,
+                     timeouts, 401 refresh-then-retry, error normalization
+    errors.js        ApiError/NetworkError/TimeoutError + field-error mapping
+    authService.js   /api/auth/*
+    patientService.js
+    appointmentService.js
+    userService.js   Admin user management (Step 13)
   demo/
-    data/        Static mock reference data (users, patients, medicines, inventory)
-    store/        Shared state: reducer, actions, auth, and the seed builder
-  components/     Shared UI: layout, forms, tables, the patient chart, etc.
-  pages/          One folder per role (reception, doctor, lab, pharmacy,
-                   patient, worker, admin) plus the shared Login page
-  utils/          Date formatting, ID generation, role labels/homes
+    store/AuthContext.jsx   Real session state (kept at this path — see
+                             its own file header — 24+ existing files
+                             import `useAuth` from here)
+    data/, store/reducer.js, actions.js, seed.js
+                             The remaining in-memory demo store, still
+                             backing every not-yet-integrated module
+  components/     Shared UI: layout, forms, tables, modals, etc.
+  pages/          One folder per role
+  utils/          Date formatting, permission/role labels, object helpers
 ```
 
-## Moving to production
+**Auth**: `useAuth()` (from `src/demo/store/AuthContext.jsx` — the path
+predates this step and was kept to avoid a 24-file import churn for a
+pure rename) exposes `currentUser`, `loading`, `login`, `logout`,
+`hasPermission`, `hasAnyPermission`. The access token lives in memory
+only (never `localStorage`); session restoration on page load/reload
+trades the backend's httpOnly refresh cookie for a fresh access token
+via a single de-duplicated call (`client.js`'s `refreshSession()` —
+necessary because the backend's refresh token is single-use/rotating,
+and React 18 StrictMode double-invokes effects in development).
 
-Every screen reads and writes through the `useActions()` hook
-(`src/demo/store/actions.js`), which is the single seam between UI
-and data. To connect this to a real Node/Express + MongoDB backend
-later:
+**Route protection**: `RequireRole` checks both authentication (logged
+in?) and, optionally, a specific permission
+(`<RequireRole role="admin" permission="users.view">`). This is UX
+protection only — the backend's own `requireAuth`/`requirePermission`
+middleware is the actual security boundary; the frontend never trusts a
+locally-cached permission list as authoritative.
 
-1. Replace `src/demo/store/reducer.js`'s in-memory transitions with
-   API calls (e.g. inside `actions.js`, swap each `dispatch(...)` for
-   a `fetch`/`axios` call, then update local state from the response).
-2. Replace `src/demo/store/seed.js` with an initial data fetch.
-3. Replace `AuthContext`'s dummy credential check with a real auth
-   endpoint (JWT/session).
+**Error handling**: every service function throws a typed `ApiError` /
+`NetworkError` / `TimeoutError` (`src/api/errors.js`); pages catch these
+and show `getErrorMessage(err)` via the existing `Toast` component, and
+`err.fieldErrorMap()` for validation errors maps directly onto form
+fields.
 
-No page component needs to change, since they only ever call the
-hook — never the mock arrays directly.
+**Server-authoritative values**: MRNs, appointment status transitions,
+and (for later modules) bill totals/stock quantities are never computed
+or trusted client-side — the frontend always renders whatever the
+backend response says, even after an optimistic-feeling action.
+
+## "DEMO FORWARD"
+
+A holdover button in the header from the original demo build. It only
+still affects modules that remain on the in-memory store — it never
+touches real backend data for Patients/Appointments/Users. Left in
+place per Step 14's "no demo-forward expansion" boundary, not extended
+to any new module.
+
+## Environment variables
+
+See `.env.example` at the repo root (frontend) and `backend/.env.example`
+(backend). Frontend env vars are **not secrets** — `VITE_API_BASE_URL` is
+the only one — and are bundled into the browser build. Every actual
+secret (DB credentials, JWT signing secrets, Firebase Admin keys) lives
+only in `backend/.env`, which is never bundled into the frontend and is
+gitignored.

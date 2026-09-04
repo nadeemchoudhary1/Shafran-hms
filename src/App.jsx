@@ -72,10 +72,12 @@ import PatientAppointments from './pages/patient/Appointments.jsx'
 import PatientBookAppointment from './pages/patient/BookAppointment.jsx'
 import PatientFollowUps from './pages/patient/FollowUps.jsx'
 import PatientProfile from './pages/patient/Profile.jsx'
+import PatientBilling from './pages/patient/Billing.jsx'
 
 import WorkerDashboard from './pages/worker/Dashboard.jsx'
 
 import AdminDashboard from './pages/admin/Dashboard.jsx'
+import AdminUsers from './pages/admin/Users.jsx'
 import AdminPatients from './pages/admin/Patients.jsx'
 import AdminPatientActivity from './pages/admin/PatientActivity.jsx'
 import AdminAppointments from './pages/admin/Appointments.jsx'
@@ -87,7 +89,15 @@ import AdminReports from './pages/admin/Reports.jsx'
 import AdminSettings from './pages/admin/Settings.jsx'
 
 export default function App() {
-  const { currentUser } = useAuth()
+  const { currentUser, loading } = useAuth()
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-base">
+        <div className="w-8 h-8 rounded-full border-2 border-brand/30 border-t-brand animate-spin" aria-label="Loading" />
+      </div>
+    )
+  }
 
   return (
     <Routes>
@@ -166,6 +176,7 @@ export default function App() {
       <Route path="/patient/reports" element={<RequireRole role="patient"><PatientReports /></RequireRole>} />
       <Route path="/patient/prescriptions" element={<RequireRole role="patient"><PatientPrescriptions /></RequireRole>} />
       <Route path="/patient/follow-ups" element={<RequireRole role="patient"><PatientFollowUps /></RequireRole>} />
+      <Route path="/patient/billing" element={<RequireRole role="patient"><PatientBilling /></RequireRole>} />
       <Route path="/patient/profile" element={<RequireRole role="patient"><PatientProfile /></RequireRole>} />
 
       {/* Worker */}
@@ -173,6 +184,7 @@ export default function App() {
 
       {/* Admin */}
       <Route path="/admin" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
+      <Route path="/admin/users" element={<RequireRole role="admin" permission="users.view"><AdminUsers /></RequireRole>} />
       <Route path="/admin/patients" element={<RequireRole role="admin"><AdminPatients /></RequireRole>} />
       <Route path="/admin/patients/:id" element={<RequireRole role="admin"><AdminPatientActivity /></RequireRole>} />
       <Route path="/admin/appointments" element={<RequireRole role="admin"><AdminAppointments /></RequireRole>} />

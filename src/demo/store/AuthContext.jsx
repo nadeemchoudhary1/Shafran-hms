@@ -1,53 +1,109 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
-import { users } from '../data/users.js'
-import { useStore } from './StoreContext.jsx'
+// Real authentication state, wired to the backend built in Steps 1-13
+// (Step 14 §3/§4). Kept at this existing path/export names
+// (AuthProvider/useAuth) deliberately — 24 files already import from
+// here, and relocating it would be a pure file-move with no functional
+// benefit, so it stays put rather than churning every consumer's import
+// path. It no longer touches the demo store (`useStore()`) at all.
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import * as authService from '../../api/authService.js'
+import { setAccessToken, setSessionExpiredHandler } from '../../api/client.js'
+import { getErrorMessage } from '../../api/errors.js'
 
 const AuthContext = createContext(null)
-const SESSION_KEY = 'shafran-demo-session'
+
+// Normalizes the backend's user shape (Mongo `_id`, `effectivePermissions`)
+// into what every existing component already expects (`id`, `role`,
+// `name`, `initials`) plus a `permissions` array for the new
+// permission-aware UI helpers below.
+const normalizeUser = (user) => ({
+  ...user,
+  id: user._id,
+  permissions: user.effectivePermissions || [],
+})
 
 export function AuthProvider({ children }) {
-  const { state } = useStore()
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const raw = localStorage.getItem(SESSION_KEY)
-      return raw ? JSON.parse(raw) : null
-    } catch {
-      return null
-    }
-  })
+  const [currentUser, setCurrentUser] = useState(null)
+  const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    if (currentUser) localStorage.setItem(SESSION_KEY, JSON.stringify(currentUser))
-    else localStorage.removeItem(SESSION_KEY)
-  }, [currentUser])
+  const applySession = useCallback((accessToken, user) => {
+    setAccessToken(accessToken)
+    setCurrentUser(user ? normalizeUser(user) : null)
+  }, [])
 
-  // Accepts either an email or a phone number — patients who self-register
-  // may not remember which one they used. Static `users` covers seeded staff
-  // + the one demo patient; `state.accounts` covers self-registered patients
-  // created at runtime (see blueprint §3/§5).
-  function login(identifier, password) {
-    const id = identifier.trim().toLowerCase()
-    const match = users.find(u => u.email.toLowerCase() === id && u.password === password)
-      || state.accounts.find(a => (a.email?.toLowerCase() === id || a.phone === identifier.trim()) && a.password === password)
-    if (!match) return { ok: false, error: 'Invalid email/phone or password. Check the demo credentials below.' }
-    setCurrentUser(match)
-    return { ok: true, user: match }
-  }
-
-  function loginAsRole(role) {
-    const match = users.find(u => u.role === role)
-    if (match) setCurrentUser(match)
-  }
-
-  function logout() {
+  const clearSession = useCallback(() => {
+    setAccessToken(null)
     setCurrentUser(null)
-  }
+  }, [])
 
-  return (
-    <AuthContext.Provider value={{ currentUser, login, loginAsRole, logout }}>
-      {children}
-    </AuthContext.Provider>
+  // Session restoration (§3: "restore authenticated session where
+  // supported"): the access token only ever lives in memory, so a hard
+  // page refresh loses it — but the httpOnly refresh cookie survives.
+  // On mount, silently try to trade it for a fresh access token before
+  // deciding the user is logged out. authService.refresh() routes
+  // through client.js's de-duplicated refreshSession(), so React 18
+  // StrictMode double-invoking this effect in development is safe — both
+  // invocations share one physical request instead of racing against the
+  // backend's single-use rotating refresh token.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        await authService.refresh()
+        if (cancelled) return
+        const user = await authService.getCurrentUser()
+        if (cancelled) return
+        setCurrentUser(normalizeUser(user))
+      } catch {
+        if (!cancelled) clearSession()
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [clearSession])
+
+  // Wired into the API client so a 401 that survives its own internal
+  // refresh-then-retry attempt (deep inside any service call) clears the
+  // session the same way everywhere.
+  useEffect(() => {
+    setSessionExpiredHandler(() => clearSession())
+  }, [clearSession])
+
+  const login = useCallback(async (identifier, password) => {
+    try {
+      const { accessToken, user } = await authService.login(identifier, password)
+      applySession(accessToken, user)
+      return { ok: true, user: normalizeUser(user) }
+    } catch (err) {
+      return { ok: false, error: getErrorMessage(err) }
+    }
+  }, [applySession])
+
+  const logout = useCallback(async () => {
+    try {
+      await authService.logout()
+    } catch {
+      // Already-expired/invalid session — clear local state regardless.
+    }
+    clearSession()
+  }, [clearSession])
+
+  const hasPermission = useCallback(
+    (key) => !!currentUser?.permissions?.includes(key),
+    [currentUser],
   )
+
+  const hasAnyPermission = useCallback(
+    (keys) => keys.some((key) => currentUser?.permissions?.includes(key)),
+    [currentUser],
+  )
+
+  const value = useMemo(
+    () => ({ currentUser, loading, login, logout, hasPermission, hasAnyPermission }),
+    [currentUser, loading, login, logout, hasPermission, hasAnyPermission],
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

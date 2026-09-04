@@ -1,58 +1,120 @@
-import React, { useState } from 'react'
-import { useActions } from '../demo/store/actions.js'
+import React, { useEffect, useState } from 'react'
+import * as appointmentService from '../api/appointmentService.js'
+import * as patientService from '../api/patientService.js'
+import { getErrorMessage } from '../api/errors.js'
 import { useToast } from './Toast.jsx'
 import Modal from './Modal.jsx'
 import { Field, Input, Select, Textarea, Button } from './FormField.jsx'
 import { todayISO } from '../utils/dates.js'
 
-export default function AppointmentFormModal({ open, onClose, patient }) {
-  const { state, createAppointment } = useActions()
+const APPOINTMENT_TYPES = ['Offline', 'Online', 'Walk-in', 'Follow-up']
+
+export default function AppointmentFormModal({ open, onClose, patient, onCreated }) {
   const { push } = useToast()
-  const [form, setForm] = useState({ patientId: patient?.id || '', doctorId: '', date: todayISO(), time: '10:00', reason: '' })
+  const [doctors, setDoctors] = useState([])
+  const [patientQuery, setPatientQuery] = useState('')
+  const [patientMatches, setPatientMatches] = useState([])
+  const [form, setForm] = useState(initialForm(patient))
+  const [submitting, setSubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState({})
+
+  function initialForm(p) {
+    return { patientId: p?._id || '', doctorId: '', date: todayISO(), time: '10:00', appointmentType: 'Offline', reason: '' }
+  }
+
+  useEffect(() => {
+    if (!open) return
+    setForm(initialForm(patient))
+    setFieldErrors({})
+    appointmentService.listDoctors().then(setDoctors).catch(() => setDoctors([]))
+  }, [open, patient])
+
+  useEffect(() => {
+    if (patient || !patientQuery.trim()) { setPatientMatches([]); return }
+    let cancelled = false
+    const timer = setTimeout(() => {
+      patientService.searchPatients(patientQuery.trim()).then(res => { if (!cancelled) setPatientMatches(res) }).catch(() => {})
+    }, 300)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [patientQuery, patient])
 
   function set(k, v) { setForm(f => ({ ...f, [k]: v })) }
 
-  const activePatient = patient || state.patients.find(p => p.id === form.patientId)
+  const activePatientLabel = patient ? `${patient.name} — ${patient.mrn}` : (
+    patientMatches.find(p => p._id === form.patientId)
+      ? `${patientMatches.find(p => p._id === form.patientId).name} — ${patientMatches.find(p => p._id === form.patientId).mrn}`
+      : ''
+  )
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
-    if (!activePatient || !form.doctorId || !form.date || !form.time) return
-    const doctor = state.doctors.find(d => d.id === form.doctorId)
-    createAppointment({
-      patientId: activePatient.id, doctorId: form.doctorId,
-      department: doctor?.department || activePatient.department,
-      date: form.date, time: form.time, reason: form.reason || 'General consultation',
-    })
-    push('Appointment created.', 'success')
-    onClose()
-    setForm({ patientId: patient?.id || '', doctorId: '', date: todayISO(), time: '10:00', reason: '' })
+    if (!form.patientId || !form.doctorId || !form.date || !form.time) return
+    setSubmitting(true)
+    try {
+      const appointment = await appointmentService.createAppointment({
+        patientId: form.patientId,
+        doctorId: form.doctorId,
+        date: form.date,
+        time: form.time,
+        appointmentType: form.appointmentType,
+        reason: form.reason || undefined,
+      })
+      push('Appointment created.', 'success')
+      onCreated?.(appointment)
+      onClose()
+    } catch (err) {
+      if (err.isValidation) setFieldErrors(err.fieldErrorMap())
+      push(getErrorMessage(err), 'error')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
     <Modal open={open} onClose={onClose} title={patient ? `Create Appointment — ${patient.name}` : 'Create Appointment'}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         {!patient && (
-          <Field label="Patient" required>
-            <Select required value={form.patientId} onChange={e => set('patientId', e.target.value)}>
-              <option value="">Select patient…</option>
-              {state.patients.map(p => <option key={p.id} value={p.id}>{p.name} — {p.id}</option>)}
-            </Select>
+          <Field label="Patient" required hint={fieldErrors.patientId}>
+            <Input
+              value={form.patientId ? activePatientLabel : patientQuery}
+              onChange={e => { setPatientQuery(e.target.value); set('patientId', '') }}
+              placeholder="Search by name, MRN or phone…"
+            />
+            {patientMatches.length > 0 && !form.patientId && (
+              <div className="mt-1 border border-borderc rounded-lg overflow-hidden">
+                {patientMatches.map(p => (
+                  <button
+                    type="button"
+                    key={p._id}
+                    onClick={() => { set('patientId', p._id); setPatientQuery('') }}
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-base border-b border-borderc last:border-0"
+                  >
+                    {p.name} <span className="font-mono text-xs text-muted">— {p.mrn}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </Field>
         )}
-        <Field label="Doctor" required>
+        <Field label="Doctor" required hint={fieldErrors.doctorId}>
           <Select required value={form.doctorId} onChange={e => set('doctorId', e.target.value)}>
             <option value="">Select doctor…</option>
-            {state.doctors.map(d => <option key={d.id} value={d.id}>{d.name} — {d.department}</option>)}
+            {doctors.map(d => <option key={d._id} value={d._id}>{d.name}{d.department ? ` — ${d.department}` : ''}</option>)}
+          </Select>
+        </Field>
+        <Field label="Appointment Type" required>
+          <Select value={form.appointmentType} onChange={e => set('appointmentType', e.target.value)}>
+            {APPOINTMENT_TYPES.map(t => <option key={t}>{t}</option>)}
           </Select>
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Date" required><Input type="date" required value={form.date} onChange={e => set('date', e.target.value)} /></Field>
-          <Field label="Time" required><Input type="time" required value={form.time} onChange={e => set('time', e.target.value)} /></Field>
+          <Field label="Date" required hint={fieldErrors.date}><Input type="date" required value={form.date} onChange={e => set('date', e.target.value)} /></Field>
+          <Field label="Time" required hint={fieldErrors.time}><Input type="time" required value={form.time} onChange={e => set('time', e.target.value)} /></Field>
         </div>
         <Field label="Reason for visit"><Textarea rows={2} value={form.reason} onChange={e => set('reason', e.target.value)} placeholder="e.g. Follow-up consultation" /></Field>
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit">Create Appointment</Button>
+          <Button type="submit" disabled={submitting}>{submitting ? 'Creating…' : 'Create Appointment'}</Button>
         </div>
       </form>
     </Modal>

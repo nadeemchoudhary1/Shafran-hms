@@ -1,0 +1,44 @@
+import { Router } from 'express';
+import healthRoutes from './health.routes.js';
+import authRoutes from './auth.routes.js';
+import userRoutes from './user.routes.js';
+import permissionRoutes from './permission.routes.js';
+import patientRoutes from './patient.routes.js';
+import appointmentRoutes from './appointment.routes.js';
+import visitRoutes from './visit.routes.js';
+import consultationRoutes from './consultation.routes.js';
+import labRoutes from './lab.routes.js';
+import radiologyRoutes from './radiology.routes.js';
+import pharmacyRoutes from './pharmacy.routes.js';
+import ipdRoutes from './ipd.routes.js';
+import nursingRoutes from './nursing.routes.js';
+import billingRoutes from './billing.routes.js';
+import hospitalInventoryRoutes from './hospitalInventory.routes.js';
+import taskRoutes from './task.routes.js';
+import notificationRoutes from './notification.routes.js';
+import auditRoutes from './audit.routes.js';
+import adminRoutes from './admin.routes.js';
+
+const router = Router();
+
+router.use('/health', healthRoutes);
+router.use('/auth', authRoutes);
+router.use('/users', userRoutes);
+router.use('/permissions', permissionRoutes);
+router.use('/patients', patientRoutes);
+router.use('/appointments', appointmentRoutes);
+router.use('/visits', visitRoutes);
+router.use('/consultations', consultationRoutes);
+router.use('/lab', labRoutes);
+router.use('/radiology', radiologyRoutes);
+router.use('/pharmacy', pharmacyRoutes);
+router.use('/ipd', ipdRoutes);
+router.use('/nursing', nursingRoutes);
+router.use('/billing', billingRoutes);
+router.use('/hospital-inventory', hospitalInventoryRoutes);
+router.use('/tasks', taskRoutes);
+router.use('/notifications', notificationRoutes);
+router.use('/audit', auditRoutes);
+router.use('/admin', adminRoutes);
+
+export default router;

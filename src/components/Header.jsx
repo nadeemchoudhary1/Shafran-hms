@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../demo/store/AuthContext.jsx'
 import { useActions } from '../demo/store/actions.js'
@@ -6,20 +6,106 @@ import { useToast } from './Toast.jsx'
 import NotificationsPanel from './NotificationsPanel.jsx'
 import LanguageSwitcher from './LanguageSwitcher.jsx'
 import { useTranslation } from '../i18n/I18nContext.jsx'
+import * as notificationService from '../api/notificationService.js'
+import { getErrorMessage } from '../api/errors.js'
+
+// Step 14I — the notification bell/unread count/panel are now real
+// backend data (GET /notifications, /notifications/unread-count, PATCH
+// .../read, PATCH .../read-all — all scoped to the caller's own
+// recipientId server-side, no admin bypass). Current-user display,
+// logout, role-based nav and the Demo Forward button below are
+// unchanged and untouched — Demo Forward still drives the unrelated
+// mock demo-store simulation for every other still-mock module.
+const UNREAD_POLL_MS = 60000
+
+// Most roles' "My Tasks" page lives at /<role>/tasks, but a few role
+// keys don't match their route segment 1:1 (receptionist -> /reception,
+// pharmacist -> /pharmacy) and worker's My Tasks is its dashboard route
+// itself, with no separate /worker/tasks page.
+const TASKS_PATH_BY_ROLE = {
+  admin: '/admin/tasks',
+  receptionist: '/reception/tasks',
+  doctor: '/doctor/tasks',
+  lab: '/lab/tasks',
+  pharmacist: '/pharmacy/tasks',
+  radiology: '/radiology/tasks',
+  nursing: '/nursing/tasks',
+  billing: '/billing/tasks',
+  worker: '/worker',
+}
 
 export default function Header({ onMenuClick, title }) {
   const { currentUser, logout } = useAuth()
-  const { state, markNotificationRead, markAllNotificationsRead, demoForward } = useActions()
+  const { demoForward } = useActions()
   const { push } = useToast()
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [notifOpen, setNotifOpen] = useState(false)
   const [userOpen, setUserOpen] = useState(false)
 
-  const myNotifs = state.notifications
-    .filter(n => n.userId === currentUser.id)
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-  const unread = myNotifs.filter(n => !n.read).length
+  const [unread, setUnread] = useState(0)
+  const [notifications, setNotifications] = useState([])
+  const [notifLoading, setNotifLoading] = useState(false)
+  const [notifError, setNotifError] = useState(null)
+
+  const refreshUnread = useCallback(async () => {
+    try {
+      setUnread(await notificationService.getUnreadCount())
+    } catch {
+      // Silent — the bell simply keeps its last known count on a
+      // transient failure; the panel itself surfaces a real error when opened.
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshUnread()
+    const interval = setInterval(refreshUnread, UNREAD_POLL_MS)
+    return () => clearInterval(interval)
+  }, [refreshUnread])
+
+  const loadNotifications = useCallback(async () => {
+    setNotifLoading(true)
+    setNotifError(null)
+    try {
+      const { items } = await notificationService.listMyNotifications({ limit: 20 })
+      setNotifications(items)
+    } catch (err) {
+      setNotifError(getErrorMessage(err))
+    } finally {
+      setNotifLoading(false)
+    }
+  }, [])
+
+  function toggleNotifications() {
+    const next = !notifOpen
+    setNotifOpen(next)
+    setUserOpen(false)
+    if (next) loadNotifications()
+  }
+
+  async function handleOpenNotification(n) {
+    setNotifOpen(false)
+    if (!n.isRead) {
+      try {
+        await notificationService.markAsRead(n._id)
+        setUnread(u => Math.max(0, u - 1))
+      } catch (err) {
+        push(getErrorMessage(err), 'error')
+      }
+    }
+    const tasksPath = TASKS_PATH_BY_ROLE[currentUser.role]
+    if (n.taskId && tasksPath) navigate(tasksPath)
+  }
+
+  async function handleMarkAllRead() {
+    try {
+      await notificationService.markAllAsRead()
+      setNotifications(ns => ns.map(n => ({ ...n, isRead: true })))
+      setUnread(0)
+    } catch (err) {
+      push(getErrorMessage(err), 'error')
+    }
+  }
 
   function handleForward() {
     demoForward()
@@ -53,7 +139,7 @@ export default function Header({ onMenuClick, title }) {
 
           <div className="relative">
             <button
-              onClick={() => { setNotifOpen(v => !v); setUserOpen(false) }}
+              onClick={toggleNotifications}
               className="relative w-9 h-9 rounded-lg hover:bg-base flex items-center justify-center text-lg"
               aria-label={t('nav.notifications')}
             >
@@ -64,10 +150,13 @@ export default function Header({ onMenuClick, title }) {
             </button>
             {notifOpen && (
               <NotificationsPanel
-                notifications={myNotifs}
+                notifications={notifications}
+                loading={notifLoading}
+                error={notifError}
                 onClose={() => setNotifOpen(false)}
-                onMarkRead={markNotificationRead}
-                onMarkAllRead={() => markAllNotificationsRead(currentUser.id)}
+                onOpen={handleOpenNotification}
+                onMarkAllRead={handleMarkAllRead}
+                onRetry={loadNotifications}
               />
             )}
           </div>

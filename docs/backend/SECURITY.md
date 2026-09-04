@@ -1,214 +1,424 @@
 # Shafran HMS — Security Architecture
 
-Status: design only. Practical, production-grade choices sized to a
-single-hospital HMS — not an enterprise threat-model exercise.
+Status: **describes the actual implementation** as of Step 15 (Security
+Testing + Production Hardening), not the original pre-implementation
+design. Where the real system diverges from what was originally planned
+here, this document has been corrected to match reality — see each
+module's own `backend/README.md` "Deviations" section for the reasoning
+behind each divergence. A control is only listed here if it is actually
+implemented and exercised by the test suite; known gaps are listed
+explicitly in "Known limitations" rather than silently omitted.
 
 ## Authentication
 
-- **Password hashing**: `bcrypt`, cost factor 12. Never store or log a raw
-  password. `users.pin` (billing step-up, §Billing security) is hashed the
-  same way, kept in a separate field so a leaked password hash doesn't also
-  leak the PIN.
-- **Tokens**: short-lived JWT access token (15 min) + longer-lived opaque
-  refresh token (7 days), the standard split — an access token that leaks
-  (e.g. via a compromised client) is only useful for 15 minutes.
-  - Access token payload: `{ sub: userId, role }` only. No permissions, no
-    PII — permissions are resolved fresh per request (§1 of
-    [AUTHORIZATION-MATRIX.md](AUTHORIZATION-MATRIX.md)), so a permission
-    change or account disable takes effect immediately rather than waiting
-    for token expiry.
-  - Refresh tokens are stored server-side (hashed, in a `refreshTokens`
-    collection keyed by `userId`) so they can be individually or
-    wholesale revoked — required for "disable account" (§Users) and for
-    "log out of all devices."
-  - Transport: refresh token in an `httpOnly`, `Secure`, `SameSite=Strict`
-    cookie. Access token in the response body, held in memory on the
-    frontend (not `localStorage`) to limit exposure to XSS.
-- **Login**: `POST /api/auth/login` accepts email **or** phone (the
-  frontend's `AuthContext.login` already treats both as valid identifiers)
-  plus password. On success, issues both tokens and updates `lastLoginAt`.
-- **Patient self-registration and "link to existing patient"** follow the
-  dedup flow in [ARCHITECTURE.md §7](ARCHITECTURE.md#7-patient-identity-model) —
-  authentication-relevant because linking a new login to an existing MRN is,
-  in effect, granting that login access to that patient's entire clinical
-  history, so the match must be verified server-side (phone/email must
-  match the target record), never trusted from client input alone.
+- **Password hashing**: `bcryptjs` (pure-JS bcrypt, cost 12) —
+  `utils/password.js`. Never store or log a raw password.
+- **Tokens**: short-lived JWT access token (default 15 min,
+  `JWT_ACCESS_EXPIRES_IN`) + a long-lived, server-stored, single-use
+  **rotating** refresh token (default 7 days) — the standard split. Every
+  `POST /api/auth/refresh` call revokes the presented refresh token and
+  issues a new one (`RefreshToken` collection, hashed at rest via
+  `utils/tokens.js#hashRefreshToken`), so a stolen refresh token that's
+  ever actually used is immediately invalidated for its original holder
+  too (detectable token replay).
+  - Access token payload: `{ sub: userId, role }` only — no permissions,
+    no PII. `middleware/auth.js#requireAuth` re-loads the user's current
+    role, `isActive` status, and permission overrides from the database
+    **on every request**, not from the token — a permission change,
+    role change, or account disable takes effect on the user's very next
+    call, not at token expiry. Verified by
+    `test/security-hardening.test.js` ("a disabled user's still-unexpired
+    access token is rejected on the very next request").
+  - Transport: refresh token in an `httpOnly`, `SameSite=Strict` cookie
+    (`Secure` in production — `env.isProduction` gate in
+    `auth.controller.js`), scoped to `Path=/api/auth` (not the narrower
+    `/api/auth/refresh` originally planned — a cookie's `Path` is
+    matched by prefix, so the narrower path was never sent to
+    `/api/auth/logout`, silently breaking logout; see `backend/README.md`
+    "Deviations"). Access token is returned in the response body and
+    held **in memory only** on the frontend (`src/api/client.js`) — never
+    `localStorage`/`sessionStorage` — to limit exposure to XSS and to
+    survive nothing across a hard page reload except via the httpOnly
+    cookie.
+- **Login**: `POST /api/auth/login` accepts email **or** phone. A wrong
+  identifier and a wrong password both return the same generic "Invalid
+  email/phone or password" — never reveals whether the account exists.
+- **Account lockout**: 5 consecutive failed attempts locks the account
+  for 15 minutes (`ACCOUNT_LOCKOUT_MAX_ATTEMPTS`/`_DURATION`),
+  independent of the IP-based rate limiter below.
+- **Patient self-registration / account linking**: the duplicate-match
+  check (`patientService.js`) always runs server-side against
+  phone/email already on file; a client can only proceed past a detected
+  duplicate by explicitly confirming (`force`/`createNewAnyway`), never
+  silently.
+- **Not implemented**: a separate "billing step-up re-authentication"
+  (PIN-based short-lived elevated session for `billing.payment`/
+  `billing.refund`) was planned early in the project but was never built
+  — see "Known limitations" below. The frontend's `BillingLockOverlay`/
+  `useInactivityLock` remain a **client-side UX affordance only**;
+  `billing.payment`/`billing.refund` are enforced by the normal
+  permission system (below), not by session freshness.
 
-## Authorization
+## Authorization / RBAC
 
-Covered in full in [AUTHORIZATION-MATRIX.md](AUTHORIZATION-MATRIX.md):
-RBAC with per-user overrides, resolved per request, plus row-level
-patient-scoping. Every route declares its required permission(s) in its
-`routes.js`; there is no route without an explicit auth requirement (default
-deny, not default allow).
+Full catalog in [AUTHORIZATION-MATRIX.md](AUTHORIZATION-MATRIX.md).
+Summary of what's actually enforced:
+
+- **Role default permissions + per-user overrides**, resolved fresh on
+  every request (`utils/permissions.js#computeEffectivePermissions` =
+  role defaults ∪ `overrides.add` − `overrides.remove`). Every protected
+  route declares its required permission(s) via
+  `middleware/requirePermission.js` — default-deny (a route with no
+  `requirePermission` call is a bug, not an intentionally open route).
+- **Protected permission prefixes**: any `users.*`/`permissions.*`
+  permission key can never be granted to a non-admin role via an
+  override, even by an admin — closes the "grant myself `users.edit`
+  then edit my own role" escalation path entirely, not just for the one
+  or two most obviously dangerous keys. Verified explicitly by
+  `test/security-hardening.test.js`.
+- **Self-protection safeguards** (`services/userService.js`): a user can
+  never change their own role, grant/remove their own permissions, or
+  disable their own account through the normal admin API — regardless of
+  what permissions they hold. A disable or role-change that would leave
+  **zero active admin accounts** is refused outright
+  (`assertNotLastActiveAdmin`), from any actor.
+- **Row-level ("resource-level") authorization**: every module that
+  returns a specific record (patients, appointments, visits,
+  consultations, lab orders, radiology requests, prescriptions,
+  admissions, bills, tasks, notifications, hospital-inventory items)
+  checks *ownership*, not just the resource-level permission — a
+  `patient`-role caller only ever resolves their own record (**404, not
+  403**, so the response can't be used to enumerate whether another
+  MRN/id exists); a `doctor`-role caller is scoped to records they
+  created/are assigned to where the module defines that relationship.
+  Every module's own test file exercises this with the exact "change the
+  ID in the request" attack the OWASP IDOR/BOLA guidance describes (e.g.
+  `lab.test.js` #46, `billing.test.js` #37-40, `ipd.test.js`,
+  `tasks.test.js`).
+- **Minimum-necessary field projection**: patient records are projected
+  through a role-keyed field allow-list (`patientService.js`'s
+  `FIELDS_BY_ROLE`) — e.g. a pharmacist/billing/lab caller never receives
+  fields like `emergencyContact`/`registrationChannel` that only
+  reception/admin/the treating doctor need.
 
 ## Input & API validation
 
-- Every route validates its request body/query/params against a schema
-  (`zod`) in module-local `validation.js`, run as middleware **before** the
-  controller executes. Reject with `400` and a field-level error list on
-  failure — never let unvalidated input reach a service or model.
-- Mongoose schemas double as a second layer of validation (type coercion,
-  required fields, enum constraints) — defense in depth, not the primary
-  gate.
-- All patient-facing free-text fields (consultation notes, task
-  descriptions, nursing notes) are stored as-is (Mongoose auto-escapes for
-  storage) and **HTML-escaped at render time by the frontend**, not
-  sanitized/stripped server-side — stripping content is a data-integrity
-  risk in a clinical record; escaping at render is the correct place to
-  neutralize XSS.
+- Every route validates `body`/`query`/`params` against a `zod` schema
+  in `middleware/validate.js`, run **before** the controller — unknown
+  fields are stripped (Zod's default `.object()` behavior, not
+  `.passthrough()`), which is the primary mass-assignment defense (§7):
+  a client cannot submit `createdBy`, `role`, `permissionOverrides`,
+  `isActive`, computed financial/stock totals, etc. on a create/update
+  call and have them silently applied — verified directly by
+  `test/security-hardening.test.js` ("extra privileged fields in a
+  create-user payload are silently ignored").
+  Server-authoritative values (MRNs, bill numbers, receipt numbers, task
+  numbers, computed totals/balances, stock quantities, `createdBy`/
+  `updatedBy`/`performedBy`) are always derived server-side from the
+  authenticated actor and never accepted from the request, even when a
+  field with that name is present in the body.
+- ObjectId route/query params are validated against a strict hex regex
+  before ever reaching a Mongoose query — a malformed id returns a clean
+  `400`, not a `500` from a `CastError` (Mongoose `CastError`s are also
+  caught centrally in `errorHandler.js` as a defense-in-depth backstop).
+- Every list endpoint enforces server-side pagination with a capped
+  `limit` (typically 100-200 max) — no endpoint returns an unbounded
+  result set regardless of what a client requests.
 
 ## MongoDB injection protection
 
-- Mongoose's query builders (`Model.find({ field: value })`) parameterize
-  automatically — the app never constructs a query object by interpolating
-  raw request input into an operator position.
-- `express-mongo-sanitize` middleware strips any request key starting with
-  `$` or containing `.` before it reaches a controller, closing the classic
-  `{"email": {"$gt": ""}}` login-bypass class of attack.
-- No `$where`, no raw JS execution against the DB, ever.
+- Mongoose's query builders parameterize automatically; the app never
+  interpolates raw request input into an operator position.
+- `express-mongo-sanitize` strips any request key starting with `$` or
+  containing `.` from `req.body`/`query`/`params` before a controller
+  ever sees it — closes the classic `{"email":{"$gt":""}}`-style
+  injection class.
+- `mongoose.set('sanitizeFilter', true)` was tried and deliberately
+  **removed** — it also mangled legitimate server-constructed query
+  operators (date-range `$gte`/`$lte`, `$in` batch lookups), which is a
+  worse outcome than the redundant defense it added on top of
+  `express-mongo-sanitize` + per-field `zod` validation. See
+  `backend/README.md` "Deviations" (Step 4) for the specific bug this
+  caused before it was removed.
+- No `$where`, no raw JS execution against the database, anywhere.
 
 ## Rate limiting & brute-force protection
 
-- `express-rate-limit`, applied globally (e.g. 300 req/15 min per IP) and
-  more tightly on `/api/auth/login` and `/api/auth/register-patient`
-  specifically (e.g. 10 attempts/15 min per IP+identifier pair) — these are
-  the two endpoints an attacker would actually want to brute-force.
-- After 5 consecutive failed logins for one account, add a short
-  account-level cooldown (progressive backoff) independent of the IP-based
-  limiter, so distributed attempts against one account are still slowed.
-- Failed-login attempts are logged (not to `auditLogs`, which is for
-  authenticated actions — to application logs) with enough detail to spot a
-  credential-stuffing pattern, without logging the attempted password.
+Four distinct `express-rate-limit` instances (`middleware/rateLimiter.js`,
+`middleware/authRateLimiter.js`), each sized to the endpoint it protects
+rather than one blanket number:
+
+| Limiter | Scope | Default |
+|---|---|---|
+| `globalRateLimiter` | every `/api/*` request | 300 / 15 min per IP |
+| `loginRateLimiter` | `POST /api/auth/login` | 10 / 15 min per IP+identifier |
+| `registrationRateLimiter` | patient self-registration/account-link | 10 / 15 min per IP+identifier |
+| `sensitiveAdminActionLimiter` | user status/role/permission changes, credential reset | 60 / 15 min per admin user id |
+| `uploadRateLimiter` | radiology file upload | 60 / 15 min per user id |
+
+Plus the independent **account-level lockout** described under
+Authentication (5 failed attempts → 15-minute cooldown), which survives
+even a distributed attack spread across many IPs against one account.
 
 ## CORS & security headers
 
-- CORS: allow-list of known frontend origins only (production domain +
-  local dev), `credentials: true` (needed for the refresh-token cookie), no
-  wildcard.
-- `helmet` for standard headers: `Content-Security-Policy`,
-  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
-  `Strict-Transport-Security` (once HTTPS is confirmed at the edge — see
-  below), `Referrer-Policy: no-referrer`.
+- CORS: explicit allow-list from `CLIENT_URL` (comma-separated,
+  environment-controlled) — **never** `Access-Control-Allow-Origin: *`.
+  `credentials: true` (required for the refresh-token cookie). A request
+  from an unlisted origin is rejected at the CORS layer.
+- `helmet()` applied with its default policy set: `Content-Security-Policy`
+  (`default-src 'self'`, appropriate for a pure JSON API with no HTML/JS
+  served from this origin), `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: SAMEORIGIN`, `Strict-Transport-Security`,
+  `Referrer-Policy: no-referrer`, `X-DNS-Prefetch-Control: off`. Not
+  customized beyond Helmet's defaults — nothing in this API needs a
+  looser CSP (no inline scripts, no third-party embeds).
 
-## Cookies
+## Cookies / CSRF
 
-- Only the refresh token uses a cookie (`httpOnly`, `Secure`, `SameSite=Strict`,
-  scoped path `/api/auth/refresh`). Nothing else the frontend needs is
-  cookie-based — access token and all other data go through normal
-  `Authorization: Bearer` headers / response bodies.
+- Only the refresh token is cookie-based (`httpOnly`, `SameSite=Strict`,
+  `Path=/api/auth`). Every other authenticated request uses an
+  `Authorization: Bearer` header, which a cross-site page cannot forge
+  (unlike a cookie, it isn't attached automatically by the browser) —
+  this is what actually closes CSRF for state-changing requests, not a
+  CSRF token. `SameSite=Strict` on the refresh cookie additionally
+  prevents it from being sent at all on a cross-site request (including
+  the refresh endpoint itself), so even a CSRF attempt against
+  `/api/auth/refresh` specifically fails.
 
-## File upload validation & access
+## File upload validation & access (Radiology / Firebase Storage)
 
-Full detail in [FILE-STORAGE.md](FILE-STORAGE.md). Summary:
+Full detail in [FILE-STORAGE.md](FILE-STORAGE.md). What's actually
+enforced (`middleware/uploadRadiologyFile.js`, `utils/fileValidation.js`,
+`services/storageService.js`):
 
-- Allow-listed MIME types + extensions (PDF, JPEG, PNG — matching
-  `src/services/fileStorage.js`'s existing `ACCEPTED_TYPES`), enforced
-  server-side (the frontend's check is a UX nicety, not a security
-  boundary).
-- Server-side size cap (recommend 10MB for radiology images — the
-  frontend demo's 2MB is a data-URL/localStorage constraint that doesn't
-  apply once files go to real storage).
-- Files are **never** served from a public Storage bucket URL. Access goes
-  through the backend, which checks the requesting user's permission for
-  that file's patient before minting a short-lived signed URL.
+- Allow-listed MIME type **and** extension **and** magic-byte/file-signature
+  check (PDF, JPEG, PNG) — a renamed/relabeled file with mismatched
+  content is rejected even if its declared MIME type looks valid.
+- Server-side size cap (`MAX_RADIOLOGY_FILE_SIZE_MB`, default 10MB) —
+  the frontend's own check is a UX nicety only.
+- Filenames are never trusted as a storage path — `generateFileId()`
+  (`crypto.randomUUID()`-based) generates the actual storage key; the
+  original filename is stored as metadata only.
+- The Firebase Storage bucket is private; no file is ever served from a
+  public bucket URL. Every download goes through a backend endpoint that
+  re-checks the requester's authorization for that specific file's
+  patient/request before minting a short-lived signed URL — verified by
+  `radiology.test.js` ("unauthorized user cannot access file", "patient
+  cannot access another patient's report").
+- Firebase Admin SDK credentials (service-account `client_email`/
+  `private_key`) come only from environment variables
+  (`FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`), lazily initialized —
+  the app boots and every non-Storage route works fine with these unset;
+  only a route that actually touches Storage fails, clearly. The
+  Firebase **Web SDK** config (safe to be public — project id, API key,
+  storage bucket) is never treated as a substitute for these, and never
+  used server-side.
 
-## Brute-force & error handling
+## Error handling
 
-- Generic error messages for anything auth-related ("Invalid credentials")
-  — never reveal whether the email/phone exists.
-- A global Express error-handling middleware catches every thrown/rejected
-  error, logs the full detail server-side, and returns a sanitized message
-  + stable error code to the client — stack traces and internal messages
-  never reach a response body in production (`NODE_ENV=production` gate).
-- Every error response follows one shape: `{ error: { code, message,
-  fields? } }`, so the frontend can handle failures consistently.
+- A single centralized error-handling middleware (`errorHandler.js`)
+  catches every thrown/rejected error. The full detail (message + stack)
+  is always logged server-side; the response body only ever includes
+  `stack` when `NODE_ENV !== 'production'` — verified directly against a
+  live production-mode server instance during the Step 15 audit (a
+  malformed-JSON request returns `{"success":false,"message":"Malformed
+  JSON body"}` with no `stack` field at all in production mode).
+- Every response follows one shape: `{ success: true, data }` on success,
+  `{ success: false, message, errors? }` on failure (the Step 1 task
+  brief's chosen shape — not the `{error:{code,message,fields?}}` shape
+  originally sketched before implementation began; both carry equivalent
+  information).
+- Mongoose `ValidationError`/`CastError` and MongoDB duplicate-key errors
+  (`code: 11000`) are mapped to clean `400`/`409` responses rather than
+  leaking a raw driver error message.
 
 ## Logging
 
-- Structured application logs (`pino` or similar), JSON, shipped to
-  stdout — container/host-level log aggregation handles retention, not the
-  app itself.
-- **Never log**: passwords, PINs, tokens, full request bodies for
-  auth/billing routes, file contents.
-- Audit logs (below) are a *separate*, domain-specific log — not to be
-  confused with operational/application logs.
+- Structured JSON logs (`pino` + `pino-http`), to stdout.
+- **Redaction** (`utils/logger.js`): `req.headers.authorization`,
+  `req.headers.cookie`, and `res.headers["set-cookie"]` are redacted at
+  the logger level — this closes a real gap found during the Step 15
+  audit, where every request's live bearer token and refresh-token
+  cookie value were being written to logs in full via `pino-http`'s
+  default request/response serializers. Also redacts any field literally
+  named `password`/`passwordHash`/`tempPassword`/`pin`/`token`/
+  `accessToken`/`refreshToken` one level deep, as defense in depth for
+  any call site that logs an object containing one of those keys
+  directly. Verified by `test/security-hardening.test.js` against the
+  actual exported redact configuration (not a hand-copied duplicate).
+- Every module's own `auditLog(action, meta)` calls (and the centralized
+  `services/auditService.js` they route through — see "Audit logging"
+  below) never include clinical note text, financial line-item detail,
+  or payment method/reference numbers in `meta` — only ids and action
+  names.
 
 ## Audit logging
 
-- Append-only `auditLogs` collection ([DATABASE-SCHEMA.md §17](DATABASE-SCHEMA.md#17-operational-tasks-notifications-files-followups-auditlogs-counters)),
-  written by `middleware/audit.js` wrapping every action listed in
-  [AUTHORIZATION-MATRIX.md §6](AUTHORIZATION-MATRIX.md#6-audited-actions).
-- No route or role — including admin — has a `DELETE` on `auditLogs`.
-  There is no `audit.delete` permission in the catalog at all, by design.
-  If audit records ever need to age out, that's a scheduled retention job
-  run outside the application's own permission system, not an
-  admin-reachable API action.
-- Updates capture `before`/`after` snapshots of the changed fields only
-  (not the whole document), keeping entries small and diff-readable.
+- Centralized `AuditLog` model + `services/auditService.js`
+  (Step 13) — **every** existing module's local audit-log call already
+  routes through this single write path (`utils/auditLog.js`), so
+  ~90 distinct action types across every module (auth, patients,
+  appointments, consultations, lab, radiology, pharmacy, IPD, billing,
+  hospital inventory, tasks, user/permission management) are persisted,
+  not just logged to stdout.
+- **Redaction on write**: `metadata`/`previousState`/`newState` are
+  deep-walked and any key matching a secret-shaped name is replaced with
+  `[redacted]` before the record is ever written — independent of the
+  application-log redaction above, so a secret can't reach the audit
+  collection even via a different path.
+- **Immutable**: no route exists to update or delete an `AuditLog`
+  document, for any role including admin. There is no
+  `audit.update`/`audit.delete` permission in the catalog at all.
+- **Admin-only read access** (`audit.view`, admin-only by default) —
+  verified by `audit.test.js`.
+- Admin actions themselves are audited (`CREATE_USER`, `CHANGE_USER_ROLE`,
+  `CHANGE_USER_PERMISSION`, `RESET_USER_CREDENTIALS`, `DISABLE_USER`/
+  `ENABLE_USER`), including who viewed the audit log itself
+  (`VIEW_AUDIT_LOGS`).
 
 ## Secret management & environment variables
 
-- All secrets (`MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`,
-  `FIREBASE_SERVICE_ACCOUNT_*`, etc.) come from environment variables,
-  loaded once at boot (`config/env.js`), validated present-and-non-empty at
-  startup — the app refuses to boot with a missing required secret rather
-  than failing confusingly later.
-- `.env` is git-ignored; a committed `.env.example` documents every required
-  variable name with a placeholder value, never a real one.
-- JWT access and refresh secrets are distinct values, so rotating one
-  doesn't require rotating the other.
-- Firebase Admin SDK credentials are the service-account JSON, never the
-  client SDK config (that stays out of the backend entirely — see
-  [FILE-STORAGE.md](FILE-STORAGE.md)).
+- All secrets (`MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`,
+  `FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`, `ADMIN_PASSWORD`) come
+  from environment variables loaded once at boot (`config/env.js`);
+  `MONGODB_URI`/`JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET` are validated
+  present at startup — the app refuses to boot rather than run with a
+  missing required secret.
+- `backend/.env` and the frontend's root `.env` are both git-ignored;
+  `backend/.env.example` and the frontend's `.env.example` document every
+  variable name with a placeholder only. Verified during the Step 15
+  audit: no real secret exists anywhere in tracked files or git history
+  (`git log --all -p -- '*.env'` and a full-repository pattern scan for
+  Firebase/Mongo/private-key-shaped strings, excluding `node_modules`).
+- JWT access and refresh secrets are distinct values.
+- Frontend environment variables (`VITE_API_BASE_URL`) are **not**
+  secrets by design — Vite bundles every `VITE_`-prefixed variable into
+  the browser build. No backend secret has ever been placed in a
+  `VITE_`-prefixed variable.
 
 ## HTTPS
 
-The app assumes TLS termination happens in front of it (load balancer /
-reverse proxy / hosting platform), not in Node itself. `app.set('trust
-proxy', 1)` so `req.secure` and rate-limiting IP detection work correctly
-behind that proxy. `Strict-Transport-Security` is only sent once HTTPS is
-confirmed active, to avoid locking out an environment mid-setup.
+The app assumes TLS termination happens in front of it (reverse proxy /
+hosting platform), not in Node itself. `app.set('trust proxy', 1)` so
+`req.secure` and rate-limiting IP detection work correctly behind that
+proxy. The refresh cookie's `Secure` flag is gated on
+`NODE_ENV=production`, so local HTTP development still works.
 
-## Billing security
+## Billing / financial security
 
-The frontend's 5-minute inactivity lock (`src/hooks/useInactivityLock.js`,
-`BillingLockOverlay.jsx`) is explicitly a client-side UX affordance today —
-its own code comment says so. Production makes the underlying protection
-real, independent of whether the frontend timer fires:
+- **Server-authoritative money math** (`utils/money.js`): `subtotal`,
+  `discountAmount`, `taxAmount`, and `total` are always recomputed
+  server-side from `quantity`/`unitPrice`/`taxRate`/`discountType`/
+  `discountValue` — a client-submitted `subtotal`/`total`/`balance` is
+  silently discarded and overwritten, verified directly by
+  `billing.test.js` ("client cannot manipulate subtotal/taxAmount/total").
+  All monetary values are integers in minor currency units (paise), never
+  floats.
+- **Atomic, race-safe payment recording**: a single aggregation-pipeline
+  `findOneAndUpdate` (guarded by `$expr` so it only matches when the new
+  paid amount would not exceed the total) makes "payment greater than
+  balance" and "two concurrent payments over-collect" both structurally
+  impossible — verified with a real `Promise.all` concurrent-request test.
+- **Refunds are additive, never destructive**: a refund appends a
+  `{amountMinor, reason, authorizedBy, refundedAt}` row to the original
+  payment's `refunds[]` array; the original payment document is never
+  altered or deleted. `billing.refund` is admin-only by default.
+- **Immutable once paid/cancelled**: a `Paid` or `Cancelled` bill rejects
+  all further edits; a bill can only be cancelled while it has zero
+  payments recorded (a partially/fully paid bill must go through the
+  refund flow first, never a silent cancellation).
+- No card/CVV data is ever accepted, stored, or logged anywhere in the
+  system — payment method is a controlled enum (Cash/Card/Bank
+  Transfer/UPI/Insurance/Other) with an optional free-text reference
+  number, never a card number.
 
-1. **Short-lived elevated session for billing actions.** The access token's
-   15-minute expiry already limits exposure; billing-sensitive endpoints
-   (`billing.payment`, `billing.refund`) additionally require the token to
-   have been issued or refreshed within the last 5 minutes
-   (`tokenIssuedAt` claim checked in `middleware/requireFreshAuth.js`). A
-   token older than that is rejected with `401 REAUTH_REQUIRED`, which is
-   what the frontend's lock overlay maps to.
-2. **Re-authentication via PIN.** Resuming after a billing lock re-verifies
-   against `POST /api/auth/reauth` with the user's password **or** their
-   `pin` (mirrors `BillingLockOverlay.jsx`'s existing UI, made real: today
-   it checks `value === currentUser.password || value === currentUser.pin`
-   client-side against plaintext held in frontend state — production
-   checks the hash server-side and only extends token freshness on
-   success). PINs are numeric, short, and therefore rate-limited more
-   aggressively than password login (e.g. 5 attempts before a cooldown).
-3. **Billing actions are always audited** (§Audit logging), including
-   failed re-auth attempts on a billing-locked session.
-4. **Payments and refunds are amount-immutable after creation** — no
-   `PATCH` on a `payments` document; a correction is a new, audited
-   transaction (e.g. a refund references the original payment by ID), never
-   an edit of history.
+## Pharmacy security
+
+- **Atomic, race-safe stock**: every stock-changing write (dispense,
+  stock-in, adjustment) is a `findOneAndUpdate` guarded by
+  `{ remainingQuantity: { $gte: n } }`, so `remainingQuantity` can never
+  go negative even under concurrent requests — verified with a real
+  concurrent-request test in `pharmacy.test.js`.
+- **FEFO is server-driven, not client-selectable**: `POST
+  /api/pharmacy/issues` accepts only `{ medicineId, quantity }` per
+  line — the client can never name a specific batch; the server always
+  selects the batch with the nearest expiry that has sufficient stock.
+- **Finalized prescriptions are locked**: once `Finalized`, a
+  prescription's items cannot be edited — only dispensed against, via
+  the dedicated issue endpoint.
+- Expired batches are excluded from FEFO selection entirely, regardless
+  of remaining quantity.
+
+## IPD / bed security
+
+- **No double-booking**: a bed is claimed via the same atomic
+  `findOneAndUpdate({_id, status:'Available'}, {status:'Occupied'})`
+  pattern as pharmacy stock — a concurrent double-assignment attempt
+  always loses the race and gets `409`, never a double-booked bed.
+- **Transfer is claim-then-release**: the new bed is atomically claimed
+  *before* the old one is released, with a compensating rollback if
+  anything fails in between — a failed transfer never leaves a patient
+  bed-less or a bed double-claimed.
+- **Full assignment history**: `BedAssignment` is an append-only
+  collection (rows are released, never deleted/edited) — the source of
+  truth for "who was in bed X and when," independent of the
+  denormalized "current bed" fields on `Admission`/`Bed` used for fast
+  reads.
+- Discharge always releases the current bed assignment as part of the
+  same atomic operation that sets the admission to `Discharged`.
+
+## Clinical record integrity
+
+- Consultations, lab reports, and radiology reports all use the same
+  **amendment pattern**: once `Finalized`/`Verified`, a record can only
+  be changed via a dedicated amendment/correction action that snapshots
+  the previous value into an `amendments[]`/`corrections[]` array before
+  overwriting — the original finalized data is never silently lost, and
+  every amendment records who/when/why.
+- A `Verified` lab/radiology result cannot be edited by any role,
+  including the technician who entered it — only a fresh correction with
+  a reason is possible.
 
 ## Sensitive data protection
 
-- PII/PHI fields (patient contact info, passport ID, diagnosis, lab/
-  radiology results) are never included in application logs or error
-  messages.
-- API responses are shaped per-endpoint (explicit response DTOs), not
-  `res.json(mongooseDoc)` — this both avoids leaking fields like
-  `passwordHash` by accident and keeps the response contract stable even if
-  the schema grows a field later.
-- MongoDB Atlas: encryption at rest (Atlas default) and in transit (TLS,
-  Atlas default) — no additional field-level encryption is introduced
-  unless a future compliance requirement calls for it; over-engineering
-  this now isn't warranted for the current scope.
+- PII/PHI is never included in application logs — every `auditLog(...)`
+  call across every module logs only ids and action names, never
+  clinical note text, diagnosis content, or financial line-item detail.
+- `User.toJSON()` unconditionally strips `passwordHash`, `pin`,
+  `failedLoginAttempts`, and `lockUntil` from every response — a
+  password hash has never been observed in an API response in any test
+  across the full suite.
+- Patient record responses are shaped per-role (see "Authorization"
+  above), not a raw Mongoose document dump.
+- MongoDB Atlas: encryption at rest and in transit are Atlas platform
+  defaults; no additional field-level encryption is introduced (not
+  warranted for the current scope/compliance requirements).
+
+## Known limitations
+
+Documented honestly rather than silently omitted, per this document's
+own accuracy requirement:
+
+- **No billing step-up re-authentication.** `billing.payment`/
+  `billing.refund` rely on the normal permission system only, not a
+  short-lived elevated session. The frontend's inactivity-lock overlay
+  is a UX affordance, not a security boundary. Flagged as a known gap
+  since Step 10; building it is a genuine architectural addition (new
+  middleware, a `POST /api/auth/reauth` endpoint, PIN infrastructure)
+  intentionally left out of both Step 10 and this hardening pass rather
+  than added as new scope in a step that explicitly forbids new
+  features.
+- **Row-level scoping for lab/pharmacist/radiology/nursing/billing
+  roles is field-level only, not worklist-scoped.** `patients.view` for
+  these roles returns every patient (with a reduced field set — see
+  "Authorization" above), not only patients the caller has an active
+  clinical/financial relationship with. `AUTHORIZATION-MATRIX.md` §4
+  originally called for the narrower "only patients with a lab order
+  assigned to this technician" scoping; implementing it is a genuine
+  query-shape change per module, deliberately deferred rather than
+  attempted as a late, insufficiently-tested change in this final step.
+- **Dependency vulnerabilities accepted, not silently ignored** — see
+  the Step 15 audit report (`docs/SECURITY-AUDIT-REPORT.md`) for the
+  specific advisories, why each was left unresolved, and why that's a
+  reasonable call given the actual code paths involved.

@@ -1,27 +1,41 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
 import AppointmentStatusControl from '../../components/AppointmentStatusControl.jsx'
 import { Input, Button } from '../../components/FormField.jsx'
-import { useActions } from '../../demo/store/actions.js'
-import { useAuth } from '../../demo/store/AuthContext.jsx'
+import * as appointmentService from '../../api/appointmentService.js'
+import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
 
+// Step 14C — real backend data only. `listAppointments` auto-scopes a
+// doctor-role caller to their own appointments server-side; the date
+// filter is passed straight through as a query param (server-side
+// filtering), never fetched-then-filtered client-side.
 export default function DoctorAppointments() {
-  const { currentUser } = useAuth()
-  const { state } = useActions()
   const navigate = useNavigate()
   const [date, setDate] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [items, setItems] = useState([])
 
-  const mine = useMemo(() => state.appointments
-    .filter(a => a.doctorId === currentUser.id)
-    .filter(a => !date || a.date === date)
-    .sort((a, b) => new Date(b.scheduledAt || b.date) - new Date(a.scheduledAt || a.date)),
-  [state.appointments, currentUser.id, date])
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await appointmentService.listAppointments({ date: date || undefined, limit: 100 })
+      setItems(result.items || [])
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [date])
 
-  function patientName(id) { return state.patients.find(p => p.id === id)?.name || '—' }
+  useEffect(() => { load() }, [load])
+
+  const sorted = [...items].sort((a, b) => new Date(b.scheduledAt || b.date) - new Date(a.scheduledAt || a.date))
 
   return (
     <Layout title="My Schedule">
@@ -30,18 +44,30 @@ export default function DoctorAppointments() {
           <Input type="date" value={date} onChange={e => setDate(e.target.value)} className="!w-40" />
           {date && <Button variant="ghost" onClick={() => setDate('')}>Clear</Button>}
         </div>
-        <DataTable
-          emptyTitle="No appointments"
-          columns={[
-            { key: 'date', label: 'Date', render: r => <span className="font-mono text-xs">{formatDate(r.date)} {r.time}</span> },
-            { key: 'patient', label: 'Patient', render: r => patientName(r.patientId) },
-            { key: 'reason', label: 'Reason' },
-            { key: 'status', label: 'Status', render: r => <Badge status={r.status} /> },
-            { key: 'actions', label: 'Actions', render: r => <AppointmentStatusControl appointment={r} /> },
-          ]}
-          rows={mine}
-          onRowClick={r => navigate(`/doctor/patients/${r.patientId}?appointmentId=${r.id}`)}
-        />
+
+        {error ? (
+          <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button variant="secondary" onClick={load}>Retry</Button>
+          </div>
+        ) : loading ? (
+          <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading appointments…</div>
+        ) : (
+          <DataTable
+            keyField="_id"
+            emptyTitle="No appointments"
+            columns={[
+              { key: 'date', label: 'Date', render: r => <span className="font-mono text-xs">{formatDate(r.date)} {r.time}</span> },
+              { key: 'patient', label: 'Patient', render: r => r.patientId?.name || '—' },
+              { key: 'mrn', label: 'MRN', render: r => <span className="font-mono text-xs">{r.patientId?.mrn || '—'}</span> },
+              { key: 'reason', label: 'Reason', render: r => r.reason || '—' },
+              { key: 'status', label: 'Status', render: r => <Badge status={r.status} /> },
+              { key: 'actions', label: 'Actions', render: r => <AppointmentStatusControl appointment={r} onChanged={load} /> },
+            ]}
+            rows={sorted}
+            onRowClick={r => navigate(`/doctor/patients/${r.patientId?._id}?appointmentId=${r._id}`)}
+          />
+        )}
       </div>
     </Layout>
   )

@@ -1,22 +1,17 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useStore } from '../demo/store/StoreContext.jsx'
+import * as authService from '../api/authService.js'
+import { getErrorMessage } from '../api/errors.js'
+import { omitEmpty } from '../utils/object.js'
 import { useToast } from '../components/Toast.jsx'
 import { Field, Input, Select, Button } from '../components/FormField.jsx'
 
 const EMPTY = {
   name: '', email: '', phone: '', password: '', confirmPassword: '',
-  dob: '', gender: 'Male', nationality: '', language: '', address: '', passportId: '',
-}
-
-function calcAge(dob) {
-  if (!dob) return 0
-  const diff = Date.now() - new Date(dob).getTime()
-  return Math.max(0, Math.floor(diff / (365.25 * 24 * 3600 * 1000)))
+  dob: '', gender: 'Male', nationality: '', preferredLanguage: '', address: '', passportId: '',
 }
 
 export default function PatientRegister() {
-  const { state, dispatch } = useStore()
   const { push } = useToast()
   const navigate = useNavigate()
 
@@ -33,75 +28,57 @@ export default function PatientRegister() {
   function validate() {
     const e = {}
     if (!form.name.trim()) e.name = 'Full name is required.'
-    if (!form.email.trim()) e.email = 'Email is required.'
-    if (!form.phone.trim()) e.phone = 'Phone is required.'
-    if (!form.password || form.password.length < 6) e.password = 'Password must be at least 6 characters.'
+    if (!form.email.trim() && !form.phone.trim()) e.email = 'Either email or phone is required.'
+    if (!form.password || form.password.length < 10) e.password = 'Password must be at least 10 characters.'
     if (form.password !== form.confirmPassword) e.confirmPassword = 'Passwords do not match.'
     if (!form.dob) e.dob = 'Date of birth is required.'
     setErrors(e)
     return Object.keys(e).length === 0
   }
 
-  function findDuplicate() {
-    const email = form.email.trim().toLowerCase()
-    const phone = form.phone.trim()
-    return state.patients.find(p =>
-      (email && p.email?.toLowerCase() === email) || (phone && p.phone === phone))
+  function buildPatientForm() {
+    return omitEmpty({
+      name: form.name.trim(),
+      dob: form.dob,
+      gender: form.gender,
+      phone: form.phone.trim(),
+      whatsapp: form.phone.trim(),
+      email: form.email.trim(),
+      nationality: form.nationality,
+      preferredLanguage: form.preferredLanguage,
+      address: form.address,
+      passportId: form.passportId,
+    })
   }
 
-  function accountForm() {
-    return { email: form.email.trim(), phone: form.phone.trim(), password: form.password }
+  function buildAccountForm() {
+    return { password: form.password }
+  }
+
+  async function submit(createNewAnyway) {
+    setSubmitting(true)
+    try {
+      const { patient } = await authService.registerPatient(buildPatientForm(), buildAccountForm(), createNewAnyway)
+      push(`Patient account created successfully. MRN ${patient.mrn} assigned.`, 'success')
+      navigate('/login', { replace: true })
+    } catch (err) {
+      if (err.status === 409 && err.data?.candidate) {
+        setDuplicateMatch(err.data.candidate)
+      } else if (err.isValidation) {
+        setErrors(err.fieldErrorMap())
+        push(getErrorMessage(err), 'error')
+      } else {
+        push(getErrorMessage(err), 'error')
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   function handleSubmit(e) {
     e.preventDefault()
     if (!validate()) return
-    const existing = findDuplicate()
-    if (existing && !duplicateMatch) {
-      setDuplicateMatch(existing)
-      return
-    }
-    setSubmitting(true)
-    if (duplicateMatch) {
-      dispatch({ type: 'LINK_PATIENT_ACCOUNT', payload: { patientId: duplicateMatch.id, accountForm: accountForm() } })
-      push(`Account linked to existing patient ${duplicateMatch.name} (${duplicateMatch.id}).`, 'success')
-    } else {
-      const patientForm = {
-        name: form.name.trim(), dob: form.dob, age: calcAge(form.dob), gender: form.gender,
-        phone: form.phone.trim(), whatsapp: form.phone.trim(), email: form.email.trim(),
-        nationality: form.nationality, language: form.language, address: form.address,
-        emergencyContact: '', passportId: form.passportId || '—',
-        department: 'General Medicine', doctorId: '',
-      }
-      dispatch({ type: 'REGISTER_PATIENT_ACCOUNT', payload: { patientForm, accountForm: accountForm() } })
-      push('Patient account created successfully. MRN generated.', 'success')
-    }
-    setSubmitting(false)
-    navigate('/login', { replace: true })
-  }
-
-  function useExisting() {
-    setSubmitting(true)
-    dispatch({ type: 'LINK_PATIENT_ACCOUNT', payload: { patientId: duplicateMatch.id, accountForm: accountForm() } })
-    push(`Account linked to existing patient ${duplicateMatch.name} (${duplicateMatch.id}).`, 'success')
-    setSubmitting(false)
-    navigate('/login', { replace: true })
-  }
-
-  function createAnyway() {
-    setDuplicateMatch(null)
-    setSubmitting(true)
-    const patientForm = {
-      name: form.name.trim(), dob: form.dob, age: calcAge(form.dob), gender: form.gender,
-      phone: form.phone.trim(), whatsapp: form.phone.trim(), email: form.email.trim(),
-      nationality: form.nationality, language: form.language, address: form.address,
-      emergencyContact: '', passportId: form.passportId || '—',
-      department: 'General Medicine', doctorId: '',
-    }
-    dispatch({ type: 'REGISTER_PATIENT_ACCOUNT', payload: { patientForm, accountForm: accountForm() } })
-    push('Patient account created successfully. MRN generated.', 'success')
-    setSubmitting(false)
-    navigate('/login', { replace: true })
+    submit(false)
   }
 
   return (
@@ -121,13 +98,13 @@ export default function PatientRegister() {
               <p className="text-sm font-semibold text-ink mb-1">An existing patient profile may already exist.</p>
               <p className="text-sm text-muted mb-3">We found a matching record by phone or email:</p>
               <div className="bg-surface rounded-lg border border-borderc p-3 mb-3 text-sm">
-                <p className="font-medium text-ink">{duplicateMatch.name} <span className="font-mono text-xs text-muted">— {duplicateMatch.id}</span></p>
+                <p className="font-medium text-ink">{duplicateMatch.name} <span className="font-mono text-xs text-muted">— {duplicateMatch.mrn}</span></p>
                 <p className="text-xs text-muted mt-0.5">{duplicateMatch.phone} · {duplicateMatch.email || 'no email on file'}</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" onClick={useExisting} disabled={submitting}>Use Existing Patient</Button>
-                <Button type="button" variant="secondary" onClick={createAnyway} disabled={submitting}>Create New Profile Anyway</Button>
+                <Button type="button" variant="secondary" onClick={() => submit(true)} disabled={submitting}>Create New Profile Anyway</Button>
               </div>
+              <p className="text-xs text-muted mt-2">To link this account to the existing record instead, contact reception.</p>
             </div>
           )}
 
@@ -138,15 +115,15 @@ export default function PatientRegister() {
                 <Field label="Full Name" required hint={errors.name}>
                   <Input required value={form.name} onChange={e => set('name', e.target.value)} placeholder="Your full legal name" />
                 </Field>
-                <Field label="Email" required hint={errors.email}>
-                  <Input type="email" required value={form.email} onChange={e => set('email', e.target.value)} placeholder="you@example.com" />
+                <Field label="Email" hint={errors.email}>
+                  <Input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="you@example.com" />
                 </Field>
-                <Field label="Phone" required hint={errors.phone}>
-                  <Input required value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+992 ..." />
+                <Field label="Phone" hint={errors.phone}>
+                  <Input value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+992 ..." />
                 </Field>
                 <div />
                 <Field label="Password" required hint={errors.password}>
-                  <Input type="password" required value={form.password} onChange={e => set('password', e.target.value)} placeholder="At least 6 characters" />
+                  <Input type="password" required value={form.password} onChange={e => set('password', e.target.value)} placeholder="At least 10 characters" />
                 </Field>
                 <Field label="Confirm Password" required hint={errors.confirmPassword}>
                   <Input type="password" required value={form.confirmPassword} onChange={e => set('confirmPassword', e.target.value)} placeholder="Re-enter password" />
@@ -166,7 +143,7 @@ export default function PatientRegister() {
                   </Select>
                 </Field>
                 <Field label="Nationality"><Input value={form.nationality} onChange={e => set('nationality', e.target.value)} /></Field>
-                <Field label="Preferred Language"><Input value={form.language} onChange={e => set('language', e.target.value)} /></Field>
+                <Field label="Preferred Language"><Input value={form.preferredLanguage} onChange={e => set('preferredLanguage', e.target.value)} /></Field>
                 <Field label="Passport / ID"><Input value={form.passportId} onChange={e => set('passportId', e.target.value)} /></Field>
                 <Field label="Address"><Input value={form.address} onChange={e => set('address', e.target.value)} placeholder="Street, city" /></Field>
               </div>
