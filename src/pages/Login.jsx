@@ -42,7 +42,9 @@ export default function Login() {
       <div className="w-full max-w-4xl grid lg:grid-cols-2 bg-surface rounded-2xl overflow-hidden shadow-2xl">
         <div className="hidden lg:flex flex-col justify-between bg-gradient-to-br from-brand-dark to-ink p-10 text-white">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-lg bg-saffron flex items-center justify-center font-display font-bold text-ink text-lg">S</div>
+            <div className="shrink-0 bg-white rounded-lg p-1.5">
+              <img src="/favicon.png" alt="Shafran Medical Center" className="h-9 w-auto object-contain" />
+            </div>
             <span className="font-display font-semibold text-lg">Shafran Hospital</span>
           </div>
           <div>
@@ -54,7 +56,7 @@ export default function Login() {
 
         <div className="p-7 sm:p-10 flex flex-col justify-center">
           <div className="flex items-center gap-2.5 mb-8 lg:hidden">
-            <div className="w-9 h-9 rounded-lg bg-saffron flex items-center justify-center font-display font-bold text-ink">S</div>
+            <img src="/favicon.png" alt="Shafran Medical Center" className="h-9 w-auto object-contain" />
             <span className="font-display font-semibold text-lg text-ink">Shafran Hospital</span>
           </div>
 

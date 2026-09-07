@@ -14,7 +14,9 @@ export default function Sidebar({ role, open, onClose }) {
         (open ? 'translate-x-0' : '-translate-x-full')
       }>
         <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/10">
-          <div className="w-9 h-9 rounded-lg bg-saffron flex items-center justify-center font-display font-bold text-ink">S</div>
+          <div className="shrink-0 bg-white rounded-lg p-1">
+            <img src="/favicon.png" alt="Shafran Medical Center" className="h-8 w-auto object-contain" />
+          </div>
           <div>
             <p className="font-display font-semibold leading-tight">Shafran Hospital</p>
             <p className="text-[11px] text-white/50 leading-tight">{t(`roles.${role}`)}</p>

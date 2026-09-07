@@ -580,3 +580,155 @@ test('extra: correction preserves the pre-correction value', async () => {
   assert.equal(res.body.data.report.corrections.length, 1);
   assert.equal(res.body.data.report.corrections[0].previousValues.impression, originalImpression);
 });
+
+// ---------------------------------------------------------------------------
+// 30-35. Upload -> verify consistency (status/fileIds drift regression tests)
+// ---------------------------------------------------------------------------
+
+let consistencyRequestId;
+let consistencyReportId;
+
+test('setup: fresh request for upload/verify consistency tests', async () => {
+  const visitId = await checkInNewVisit(receptionistToken, patientOneId, doctorAId, 6, '11:00');
+  const create = await client.post('/api/radiology/requests', {
+    token: doctorAToken,
+    body: { visitId, modality: 'X-Ray', studyName: 'Chest X-Ray (consistency test)' },
+  });
+  consistencyRequestId = create.body.data.request._id;
+
+  await client.patch(`/api/radiology/requests/${consistencyRequestId}/schedule`, {
+    token: radTechToken,
+    body: { scheduledAt: new Date(Date.now() + 86_400_000).toISOString() },
+  });
+  await client.patch(`/api/radiology/requests/${consistencyRequestId}/complete-imaging`, { token: radTechToken });
+  const reportRes = await client.patch(`/api/radiology/requests/${consistencyRequestId}/report`, {
+    token: radTechToken,
+    body: { findings: 'Consistency test findings', impression: 'Consistency test impression' },
+  });
+  consistencyReportId = reportRes.body.data.report._id;
+});
+
+test('30. A. Successful upload creates the File record, updates RadiologyReport.fileIds, and advances RadiologyRequest.status', async () => {
+  const res = await client.postFile(`/api/radiology/requests/${consistencyRequestId}/files`, {
+    token: radTechToken,
+    filename: 'consistency-1.pdf',
+    mimeType: 'application/pdf',
+    buffer: PDF_BUFFER,
+  });
+  assert.equal(res.status, 201);
+
+  const fileDoc = await File.findById(res.body.data.file._id);
+  assert.ok(fileDoc);
+  assert.equal(fileDoc.status, 'Active');
+
+  const report = await RadiologyReport.findById(consistencyReportId);
+  assert.equal(report.fileIds.length, 1);
+  assert.equal(String(report.fileIds[0]), String(fileDoc._id));
+
+  const request = await RadiologyRequest.findById(consistencyRequestId);
+  assert.equal(request.status, 'File Uploaded');
+});
+
+test('31. C. No duplicate fileIds when uploading a second distinct file', async () => {
+  const res = await client.postFile(`/api/radiology/requests/${consistencyRequestId}/files`, {
+    token: radTechToken,
+    filename: 'consistency-2.jpg',
+    mimeType: 'image/jpeg',
+    buffer: JPEG_BUFFER,
+  });
+  assert.equal(res.status, 201);
+
+  const report = await RadiologyReport.findById(consistencyReportId);
+  assert.equal(report.fileIds.length, 2);
+  const uniqueIds = new Set(report.fileIds.map(String));
+  assert.equal(uniqueIds.size, 2);
+
+  const request = await RadiologyRequest.findById(consistencyRequestId);
+  assert.equal(request.status, 'File Uploaded');
+});
+
+test('32. C. A rejected upload creates no File record and does not change fileIds or status', async () => {
+  const before = await RadiologyReport.findById(consistencyReportId);
+  const beforeCount = before.fileIds.length;
+  const fileCountBefore = await File.countDocuments({ relatedType: 'radiologyReport', relatedId: consistencyReportId });
+
+  const res = await client.postFile(`/api/radiology/requests/${consistencyRequestId}/files`, {
+    token: radTechToken,
+    filename: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: TEXT_BUFFER,
+  });
+  assert.equal(res.status, 415);
+
+  const after = await RadiologyReport.findById(consistencyReportId);
+  assert.equal(after.fileIds.length, beforeCount);
+  const fileCountAfter = await File.countDocuments({ relatedType: 'radiologyReport', relatedId: consistencyReportId });
+  assert.equal(fileCountAfter, fileCountBefore);
+
+  const request = await RadiologyRequest.findById(consistencyRequestId);
+  assert.equal(request.status, 'File Uploaded');
+});
+
+test('33. B. A stale request.status with real, valid persisted files does not incorrectly block verification (self-heals)', async () => {
+  // Reproduces the diagnosed drift directly: force the request back to
+  // 'Report Entered' even though its report already has 2 valid files
+  // attached — exactly what a failed post-upload status-sync write would
+  // have left behind before this fix.
+  await RadiologyRequest.updateOne({ _id: consistencyRequestId }, { $set: { status: 'Report Entered' } });
+
+  const stale = await RadiologyRequest.findById(consistencyRequestId);
+  assert.equal(stale.status, 'Report Entered');
+  const report = await RadiologyReport.findById(consistencyReportId);
+  assert.equal(report.fileIds.length, 2);
+
+  const res = await client.patch(`/api/radiology/requests/${consistencyRequestId}/verify`, { token: radTechToken });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.request.status, 'Completed');
+  assert.equal(res.body.data.report.status, 'Verified');
+
+  const healed = await RadiologyRequest.findById(consistencyRequestId);
+  assert.equal(healed.status, 'Completed');
+});
+
+test('34. Verification is still rejected when fileIds only reference deleted/invalid files', async () => {
+  const visitId = await checkInNewVisit(receptionistToken, patientOneId, doctorAId, 7, '12:00');
+  const create = await client.post('/api/radiology/requests', {
+    token: doctorAToken,
+    body: { visitId, modality: 'X-Ray', studyName: 'Invalid-file consistency test' },
+  });
+  const reqId = create.body.data.request._id;
+  await client.patch(`/api/radiology/requests/${reqId}/schedule`, {
+    token: radTechToken,
+    body: { scheduledAt: new Date(Date.now() + 86_400_000).toISOString() },
+  });
+  await client.patch(`/api/radiology/requests/${reqId}/complete-imaging`, { token: radTechToken });
+  await client.patch(`/api/radiology/requests/${reqId}/report`, {
+    token: radTechToken,
+    body: { findings: 'x', impression: 'y' },
+  });
+
+  const upload = await client.postFile(`/api/radiology/requests/${reqId}/files`, {
+    token: radTechToken,
+    filename: 'to-be-deleted.pdf',
+    mimeType: 'application/pdf',
+    buffer: PDF_BUFFER,
+  });
+  assert.equal(upload.status, 201);
+
+  // Soft-delete the file without touching fileIds — reproduces "fileIds
+  // contains invalid/deleted file references" even while status legitimately
+  // reads 'File Uploaded'.
+  await File.updateOne({ _id: upload.body.data.file._id }, { $set: { status: 'Deleted' } });
+
+  const res = await client.patch(`/api/radiology/requests/${reqId}/verify`, { token: radTechToken });
+  assert.equal(res.status, 409);
+
+  const request = await RadiologyRequest.findById(reqId);
+  assert.notEqual(request.status, 'Completed');
+});
+
+test('35. D. Existing uploaded files from earlier in the suite remain accessible after the consistency fix', async () => {
+  const res = await client.get(`/api/radiology/files/${firstFileId}`, { token: doctorAToken });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.data.url);
+});

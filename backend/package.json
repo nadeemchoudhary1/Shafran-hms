@@ -22,6 +22,8 @@
     "seed:billing": "node src/seed/seedBilling.js",
     "seed:hospital-inventory": "node src/seed/seedHospitalInventory.js",
     "seed:tasks": "node src/seed/seedTasks.js",
+    "seed:demo": "node src/seed/seedDemoData.js",
+    "repair:radiology-file-status": "node src/scripts/repairRadiologyFileUploadStatus.js",
     "test": "node --test"
   },
   "dependencies": {

@@ -7,6 +7,7 @@ import { Consultation } from '../models/Consultation.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { auditLog } from '../utils/auditLog.js';
+import { logger } from '../utils/logger.js';
 import { nextSequence, formatSequence } from '../utils/nextSequence.js';
 import { validateUploadedFile, generateFileId } from '../utils/fileValidation.js';
 import * as storageService from './storageService.js';
@@ -336,13 +337,35 @@ export const verifyRadiologyReport = async (actor, id) => {
   }
   assertOwnership(actor, request);
 
-  if (request.status !== 'File Uploaded') {
+  // `status` is the primary workflow gate, kept as before — but it is a
+  // separate write from the report's fileIds (see uploadRadiologyFile),
+  // so it can drift behind the real, persisted evidence of an upload.
+  // 'Report Entered' is allowed through here ONLY when the defensive
+  // check below finds genuine valid files already attached; a request
+  // with no report entered yet, or already Completed/Cancelled, is still
+  // rejected exactly as before.
+  if (!['File Uploaded', 'Report Entered'].includes(request.status)) {
     throw new ApiError(409, 'A report can only be verified once at least one file has been uploaded');
   }
 
   const report = await RadiologyReport.findById(request.reportId);
   if (!report) {
     throw new ApiError(409, 'No report has been entered for this request');
+  }
+
+  // Defensive check: never trust `status` alone. Count only genuinely
+  // valid, still-active File records — a fileIds entry pointing at a
+  // missing or soft-deleted File must not count as "uploaded".
+  const validFileCount = report.fileIds.length
+    ? await File.countDocuments({
+      _id: { $in: report.fileIds },
+      status: 'Active',
+      relatedType: 'radiologyReport',
+    })
+    : 0;
+
+  if (validFileCount === 0) {
+    throw new ApiError(409, 'A report can only be verified once at least one file has been uploaded');
   }
 
   const now = new Date();
@@ -352,6 +375,8 @@ export const verifyRadiologyReport = async (actor, id) => {
   report.updatedBy = actor.id;
   await report.save();
 
+  // Self-heal: bring a drifted status back in sync on the way to
+  // 'Completed', so the persisted record is fully consistent going forward.
   request.status = 'Completed';
   request.updatedBy = actor.id;
   await request.save();
@@ -447,27 +472,65 @@ export const uploadRadiologyFile = async (actor, id, file) => {
 
   await storageService.uploadFile(storagePath, file.buffer, file.mimetype);
 
-  const fileDoc = await File.create({
-    name: sanitizedName,
-    mimeType: file.mimetype,
-    size: file.size,
-    checksum,
-    storagePath,
-    uploadedBy: actor.id,
-    patientId: request.patientId,
-    visitId: request.visitId,
-    relatedType: 'radiologyReport',
-    relatedId: report._id,
-  });
+  // From here on, a real object exists in Firebase Storage — every failure
+  // path below must clean it up rather than leave it orphaned and
+  // unreferenced by any MongoDB record.
+  let fileDoc;
+  try {
+    fileDoc = await File.create({
+      name: sanitizedName,
+      mimeType: file.mimetype,
+      size: file.size,
+      checksum,
+      storagePath,
+      uploadedBy: actor.id,
+      patientId: request.patientId,
+      visitId: request.visitId,
+      relatedType: 'radiologyReport',
+      relatedId: report._id,
+    });
+  } catch (err) {
+    await storageService.deleteFile(storagePath).catch(() => {});
+    throw err;
+  }
 
-  report.fileIds.push(fileDoc._id);
-  report.updatedBy = actor.id;
-  await report.save();
+  // Atomic $push, never a read-modify-save on the already-loaded `report`
+  // — two uploads landing close together would otherwise race on the same
+  // in-memory fileIds array and the second save could silently overwrite
+  // the first upload's id (last-write-wins on the whole array). Matches
+  // the atomic findOneAndUpdate pattern already used throughout Pharmacy/
+  // Billing/Hospital Inventory/IPD for the same reason.
+  const updatedReport = await RadiologyReport.findByIdAndUpdate(
+    report._id,
+    { $push: { fileIds: fileDoc._id }, $set: { updatedBy: actor.id } },
+    { new: true },
+  );
+  if (!updatedReport) {
+    // The report was deleted between our earlier read and this write —
+    // extremely unlikely, but the file must not be left orphaned either way.
+    await File.deleteOne({ _id: fileDoc._id }).catch(() => {});
+    await storageService.deleteFile(storagePath).catch(() => {});
+    throw new ApiError(409, 'No report has been entered for this request');
+  }
 
-  if (request.status === 'Report Entered') {
-    request.status = 'File Uploaded';
-    request.updatedBy = actor.id;
-    await request.save();
+  // Atomic, guarded status flip — a no-op if the request is already
+  // 'File Uploaded' or was changed concurrently. Deliberately best-effort:
+  // the file is already durably attached to the report at this point
+  // (the $push above succeeded), so the upload is genuinely successful
+  // regardless of this step's outcome. verifyRadiologyReport never trusts
+  // `status` alone either (it independently re-checks the report's real
+  // fileIds), so a failure here can never leave the request permanently
+  // unverifiable — it's a convenience sync, not the source of truth.
+  try {
+    await RadiologyRequest.findOneAndUpdate(
+      { _id: id, status: 'Report Entered' },
+      { $set: { status: 'File Uploaded', updatedBy: actor.id } },
+    );
+  } catch (err) {
+    logger.warn(
+      { err: err.message, radiologyRequestId: id, fileId: String(fileDoc._id) },
+      'Radiology request status sync after file upload failed — file is still attached; verification will self-heal this.',
+    );
   }
 
   auditLog('UPLOAD_RADIOLOGY_FILE', {
