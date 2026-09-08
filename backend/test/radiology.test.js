@@ -514,6 +514,34 @@ test('24. Doctor can access authorized completed report', async () => {
   assert.ok(res.body.data.report);
 });
 
+test('24b. Issue 3: a doctor who did not order it cannot view another patient\'s radiology report or its file (IDOR guard)', async () => {
+  const createRes = await client.post('/api/users', {
+    token: adminToken,
+    body: { name: 'doctor User C', email: 'doctor.c.rad@shafran.test', role: 'doctor', tempPassword: 'DoctorCRadTempPass1!' },
+  });
+  assert.equal(createRes.status, 201);
+  const loginRes = await client.post('/api/auth/login', {
+    body: { identifier: 'doctor.c.rad@shafran.test', password: 'DoctorCRadTempPass1!' },
+    withCookie: false,
+  });
+  const doctorCToken = loginRes.body.data.accessToken;
+
+  const res = await client.get(`/api/radiology/requests/${alphaRequestId}`, { token: doctorCToken });
+  assert.equal(res.status, 404);
+
+  const listRes = await client.get('/api/radiology/requests', { token: doctorCToken });
+  assert.equal(listRes.status, 200);
+  assert.ok(!listRes.body.data.items.some((r) => r._id === alphaRequestId));
+
+  // The signed-URL/file-access endpoint enforces the same ownership check
+  // independently — a doctor with no relationship to this request must be
+  // rejected there too, not just on the request/report endpoint.
+  const authorized = await client.get(`/api/radiology/requests/${alphaRequestId}`, { token: doctorAToken });
+  const fileId = authorized.body.data.report.fileIds[0];
+  const fileRes = await client.get(`/api/radiology/files/${fileId}`, { token: doctorCToken });
+  assert.equal(fileRes.status, 404);
+});
+
 // ---------------------------------------------------------------------------
 // 27-28. Injection / mass assignment
 // ---------------------------------------------------------------------------

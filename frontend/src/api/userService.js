@@ -54,3 +54,19 @@ export const listPermissionCatalog = async () => {
   const { data } = await api.get('/permissions')
   return data.permissions // [{ key, resource, action, description }]
 }
+
+// Issue 4 — Admin Roles & Permissions. Role *defaults* (not per-user
+// overrides, which stay untouched via updateUserPermissions/
+// resetUserPermissions above). GET /permissions/roles and PATCH
+// /permissions/roles/:role are both gated server-side by
+// permissions.view/permissions.manage respectively (admin-only by
+// default) — this layer adds no authorization logic of its own.
+export const listRoles = async () => {
+  const { data } = await api.get('/permissions/roles')
+  return data.roles // [{ _id, key, label, defaultPermissions, protected }]
+}
+
+export const updateRolePermissions = async (roleKey, defaultPermissions) => {
+  const { data } = await api.patch(`/permissions/roles/${roleKey}`, { defaultPermissions })
+  return data.role
+}

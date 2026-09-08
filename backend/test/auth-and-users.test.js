@@ -74,6 +74,52 @@ test('1. Admin can login', async () => {
   adminAccessToken = res.body.data.accessToken;
 });
 
+test('1b/1c. Refresh-token cookie SameSite/Secure follows the request\'s actual transport security (Issue 2 fix mechanism)', async () => {
+  // Both assertions share a single login call (raw fetch, its own cookie
+  // jar — deliberately NOT the shared `client` used elsewhere in this
+  // file) so this doesn't consume extra budget against the login rate
+  // limiter this file already exercises to exhaustion further down.
+  // /api/auth/refresh carries no rate limit at all (see auth.routes.js),
+  // so the HTTPS-path assertion reuses this same login's cookie via a
+  // refresh call instead of logging in a second time.
+  const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+  });
+  assert.equal(loginRes.status, 200);
+  const loginCookie = loginRes.headers.get('set-cookie') || '';
+  assert.ok(loginCookie.includes('refreshToken='));
+  assert.ok(loginCookie.toLowerCase().includes('httponly'));
+  // 1b: a plain HTTP request (no X-Forwarded-Proto, as in local dev with
+  // no TLS-terminating proxy in front) must NOT get SameSite=None — a
+  // browser silently drops `Secure` cookies set over plain HTTP anyway,
+  // and Strict is the correct, safe default when we're not verifiably
+  // being reached over HTTPS.
+  assert.ok(loginCookie.toLowerCase().includes('samesite=strict'));
+  assert.ok(!loginCookie.toLowerCase().includes('secure'));
+
+  // 1c — Issue 2 fix: a request reaching the app over HTTPS (via
+  // X-Forwarded-Proto, exactly as Render's proxy sends it) gets
+  // SameSite=None; Secure. Proves the actual mechanism directly, rather
+  // than relying on NODE_ENV (the previous, now-confirmed-unreliable gate
+  // — see auth.controller.js's refreshCookieOptions comment). `trust
+  // proxy` is already configured in app.js, so Express derives
+  // `req.secure` from this exact header the same way it would behind
+  // Render's real proxy.
+  const rawCookieValue = loginCookie.split(';')[0]; // "refreshToken=<value>"
+  const refreshRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+    method: 'POST',
+    headers: { 'X-Forwarded-Proto': 'https', Cookie: rawCookieValue },
+  });
+  assert.equal(refreshRes.status, 200);
+  const refreshCookie = refreshRes.headers.get('set-cookie') || '';
+  assert.ok(refreshCookie.includes('refreshToken='));
+  assert.ok(refreshCookie.toLowerCase().includes('httponly'));
+  assert.ok(refreshCookie.toLowerCase().includes('samesite=none'));
+  assert.ok(refreshCookie.toLowerCase().includes('secure'));
+});
+
 test('2. Wrong password fails', async () => {
   const res = await client.post('/api/auth/login', {
     body: { identifier: ADMIN_EMAIL, password: 'totally-wrong-password' },
@@ -219,6 +265,131 @@ test('10d. Admin CAN grant an eligible permission to another user', async () => 
   });
   assert.equal(res.status, 200);
   assert.ok(res.body.data.user.effectivePermissions.includes('billing.refund'));
+});
+
+// ---------------------------------------------------------------------------
+// Issue 4 — Admin Role Permission Management (GET/PATCH /api/permissions*)
+// ---------------------------------------------------------------------------
+
+// The audit write in auditService.logCompat is deliberately fire-and-forget
+// (never awaited by the caller — see its own comment), so a record can
+// land a few ticks after the HTTP response returns. Poll briefly rather
+// than assume it's already there.
+const waitForAuditEntry = async (token, { action, role }, attempts = 20) => {
+  for (let i = 0; i < attempts; i++) {
+    const res = await client.get(`/api/audit?action=${encodeURIComponent(action)}&limit=5`, { token });
+    const match = res.body.data.items.find((entry) => entry.metadata?.role === role);
+    if (match) return match;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return null;
+};
+
+test('12a. Non-admin cannot view the role permission catalog', async () => {
+  const res = await client.get('/api/permissions/roles', { token: receptionistAccessToken });
+  assert.equal(res.status, 403);
+});
+
+test('12b. Non-admin cannot modify a role\'s default permissions', async () => {
+  // The attempted payload would wipe the role down to a single
+  // permission if it were ever actually applied — proving the role's
+  // real default set is untouched (still includes a permission the
+  // malicious payload omitted) is a stronger guard than just checking
+  // the response status.
+  const res = await client.patch('/api/permissions/roles/receptionist', {
+    token: receptionistAccessToken,
+    body: { defaultPermissions: ['patients.view'] },
+  });
+  assert.equal(res.status, 403);
+
+  const rolesRes = await client.get('/api/permissions/roles', { token: adminAccessToken });
+  const role = rolesRes.body.data.roles.find((r) => r.key === 'receptionist');
+  assert.ok(role.defaultPermissions.includes('appointments.view'));
+});
+
+test('12c. Admin can view the permission catalog and role defaults', async () => {
+  const catalogRes = await client.get('/api/permissions', { token: adminAccessToken });
+  assert.equal(catalogRes.status, 200);
+  assert.ok(catalogRes.body.data.permissions.length > 0);
+  assert.ok(catalogRes.body.data.permissions.every((p) => p.key && p.resource));
+
+  const rolesRes = await client.get('/api/permissions/roles', { token: adminAccessToken });
+  assert.equal(rolesRes.status, 200);
+  const roleKeys = rolesRes.body.data.roles.map((r) => r.key);
+  for (const expected of ['admin', 'receptionist', 'doctor', 'lab', 'pharmacist', 'radiology', 'nursing', 'billing', 'worker', 'patient']) {
+    assert.ok(roleKeys.includes(expected), `missing role ${expected}`);
+  }
+});
+
+test('12d. Unknown permission key is rejected', async () => {
+  const res = await client.patch('/api/permissions/roles/receptionist', {
+    token: adminAccessToken,
+    body: { defaultPermissions: ['not.a.real.permission'] },
+  });
+  assert.equal(res.status, 400);
+});
+
+test('12e. Unknown role key is rejected (BOLA guard)', async () => {
+  const res = await client.patch('/api/permissions/roles/not-a-real-role', {
+    token: adminAccessToken,
+    body: { defaultPermissions: ['patients.view'] },
+  });
+  assert.equal(res.status, 400);
+});
+
+let receptionistDefaultsBeforeChange;
+
+test('12f. Admin can update a role\'s default permissions and it persists', async () => {
+  const before = await client.get('/api/permissions/roles', { token: adminAccessToken });
+  const receptionistRole = before.body.data.roles.find((r) => r.key === 'receptionist');
+  receptionistDefaultsBeforeChange = receptionistRole.defaultPermissions;
+  assert.ok(!receptionistDefaultsBeforeChange.includes('reports.view'));
+
+  const nextDefaults = [...receptionistDefaultsBeforeChange, 'reports.view'];
+  const res = await client.patch('/api/permissions/roles/receptionist', {
+    token: adminAccessToken,
+    body: { defaultPermissions: nextDefaults },
+  });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.data.role.defaultPermissions.includes('reports.view'));
+
+  // Persists across a fresh read, not just the mutation's own response.
+  const after = await client.get('/api/permissions/roles', { token: adminAccessToken });
+  const updated = after.body.data.roles.find((r) => r.key === 'receptionist');
+  assert.ok(updated.defaultPermissions.includes('reports.view'));
+});
+
+test('12g. Effective permissions for an existing user in that role reflect the change', async () => {
+  const meRes = await client.get('/api/auth/me', { token: receptionistAccessToken });
+  assert.ok(meRes.body.data.user.effectivePermissions.includes('reports.view'));
+});
+
+test('12h. Existing user-specific override survives an unrelated role permission change', async () => {
+  // billing.refund was granted to this specific receptionist as a
+  // per-user override in test 10d, entirely independent of the
+  // receptionist role's own defaults — changing the role's defaults
+  // (12f, adding reports.view) must not have touched it.
+  const res = await client.get(`/api/users/${receptionistId}`, { token: adminAccessToken });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.data.user.effectivePermissions.includes('billing.refund'));
+  assert.ok(res.body.data.user.effectivePermissions.includes('reports.view'));
+});
+
+test('12i. Role permission change is recorded in the audit log', async () => {
+  const entry = await waitForAuditEntry(adminAccessToken, { action: 'CHANGE_ROLE_DEFAULT_PERMISSIONS', role: 'receptionist' });
+  assert.ok(entry, 'expected an audit entry for the role permission change');
+  assert.equal(entry.action, 'CHANGE_ROLE_DEFAULT_PERMISSIONS');
+  assert.equal(entry.metadata.role, 'receptionist');
+  assert.ok(entry.actorUserId);
+});
+
+test('cleanup: restore receptionist role defaults for later tests', async () => {
+  const res = await client.patch('/api/permissions/roles/receptionist', {
+    token: adminAccessToken,
+    body: { defaultPermissions: receptionistDefaultsBeforeChange },
+  });
+  assert.equal(res.status, 200);
+  assert.ok(!res.body.data.role.defaultPermissions.includes('reports.view'));
 });
 
 // ---------------------------------------------------------------------------

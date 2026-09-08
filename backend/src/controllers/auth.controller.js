@@ -11,10 +11,37 @@ const REFRESH_COOKIE_NAME = 'refreshToken';
 // /refresh, not a subpath of it.
 const REFRESH_COOKIE_PATH = '/api/auth';
 
-const refreshCookieOptions = () => ({
+// Issue 2 fix (root cause, confirmed live against the deployed backend):
+// frontend and backend are on different domains in production (Netlify +
+// Render) — a `SameSite=Strict`/`Lax` cookie is never sent on a cross-site
+// `fetch()`, only on same-site top-level navigations, so POST
+// /api/auth/refresh always arrived with no cookie, and a page reload
+// (which wipes the in-memory access token — see api/client.js) had
+// nothing to restore the session from.
+//
+// This was previously gated on `env.isProduction` (NODE_ENV==='production'),
+// but a live probe of the deployed instance
+// (https://shafran-hms-1.onrender.com) showed NODE_ENV is NOT actually set
+// to "production" there (confirmed by the error handler leaking full stack
+// traces with server filesystem paths to an unauthenticated caller — see
+// middleware/errorHandler.js, also gated on the same flag) — so the
+// `sameSite: 'none'` branch never actually activated in the real
+// deployment despite the code being correct. Rather than depend on a
+// single environment variable that has already been proven unreliable in
+// this exact deployment, `secure`/`sameSite` are now derived from the
+// actual request's transport security (`req.secure`) instead — reliably
+// correct behind Render's proxy since `trust proxy` is already configured
+// in app.js, so `req.secure` reflects the real `X-Forwarded-Proto` the
+// platform sends, independent of whether NODE_ENV was ever set. Local dev
+// (plain HTTP, no proxy) still gets `Strict`, unchanged.
+//
+// Separately, and out of scope for this file: NODE_ENV=production should
+// still be set on the real deployment — other code (e.g. errorHandler.js's
+// stack-trace suppression) depends on it too and this fix doesn't cover that.
+const refreshCookieOptions = (req) => ({
   httpOnly: true,
-  secure: env.isProduction,
-  sameSite: 'strict',
+  secure: req.secure,
+  sameSite: req.secure ? 'none' : 'strict',
   path: REFRESH_COOKIE_PATH,
   maxAge: env.jwt.refreshExpiresInMs,
 });
@@ -22,7 +49,7 @@ const refreshCookieOptions = () => ({
 export const login = async (req, res, next) => {
   try {
     const { accessToken, refreshToken, user } = await authService.login(req.body, req.ip);
-    res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions());
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions(req));
     sendSuccess(res, { data: { accessToken, user } });
   } catch (err) {
     next(err);
@@ -33,7 +60,7 @@ export const refresh = async (req, res, next) => {
   try {
     const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
     const { accessToken, refreshToken } = await authService.refresh(rawToken, req.ip);
-    res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions());
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions(req));
     sendSuccess(res, { data: { accessToken } });
   } catch (err) {
     next(err);

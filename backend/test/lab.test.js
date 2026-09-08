@@ -426,6 +426,26 @@ test('22. Doctor can view authorized verified report', async () => {
   assert.equal(res.status, 200);
 });
 
+test('22b. Issue 3: a doctor who did not order it cannot view another patient\'s lab result (IDOR guard)', async () => {
+  const createRes = await client.post('/api/users', {
+    token: adminToken,
+    body: { name: 'doctor User B', email: 'doctor.b.lab@shafran.test', role: 'doctor', tempPassword: 'DoctorBLabTempPass1!' },
+  });
+  assert.equal(createRes.status, 201);
+  const loginRes = await client.post('/api/auth/login', {
+    body: { identifier: 'doctor.b.lab@shafran.test', password: 'DoctorBLabTempPass1!' },
+    withCookie: false,
+  });
+  const doctorBToken = loginRes.body.data.accessToken;
+
+  const res = await client.get(`/api/lab/orders/${alphaLabOrderId}`, { token: doctorBToken });
+  assert.equal(res.status, 404);
+
+  const listRes = await client.get('/api/lab/orders', { token: doctorBToken });
+  assert.equal(listRes.status, 200);
+  assert.ok(!listRes.body.data.items.some((o) => o._id === alphaLabOrderId));
+});
+
 test('23. Unrelated roles cannot access lab clinical data', async () => {
   const res = await client.get('/api/lab/orders', { token: pharmacistToken });
   assert.equal(res.status, 403);

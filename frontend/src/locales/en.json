@@ -63,6 +63,7 @@
     "overview": "Overview",
     "dashboard": "Dashboard",
     "users": "Users",
+    "rolesPermissions": "Roles & Permissions",
     "patients": "Patients",
     "appointments": "Appointments",
     "patientJourney": "Patient Journeys",

@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../demo/store/AuthContext.jsx'
 import { ROLE_HOME } from '../utils/permissions.js'
 import { Button, Field, Input } from '../components/FormField.jsx'
+import LanguageSwitcher from '../components/LanguageSwitcher.jsx'
 import { useTranslation } from '../i18n/I18nContext.jsx'
 
 export default function Login() {
@@ -55,9 +56,16 @@ export default function Login() {
         </div>
 
         <div className="p-7 sm:p-10 flex flex-col justify-center">
-          <div className="flex items-center gap-2.5 mb-8 lg:hidden">
-            <img src="/favicon.png" alt="Shafran Medical Center" className="h-9 w-auto object-contain" />
-            <span className="font-display font-semibold text-lg text-ink">Shafran Hospital</span>
+          <div className="flex items-center justify-between gap-2.5 mb-8 lg:hidden">
+            <div className="flex items-center gap-2.5">
+              <img src="/favicon.png" alt="Shafran Medical Center" className="h-9 w-auto object-contain" />
+              <span className="font-display font-semibold text-lg text-ink">Shafran Hospital</span>
+            </div>
+            <LanguageSwitcher />
+          </div>
+
+          <div className="hidden lg:flex justify-end mb-2">
+            <LanguageSwitcher />
           </div>
 
           <h1 className="font-display text-2xl font-semibold text-ink mb-1">{t('auth.signInTitle')}</h1>

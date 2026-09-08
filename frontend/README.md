@@ -30,7 +30,7 @@ npm run dev             # listens on http://localhost:5000 by default
 
 ```bash
 npm install
-cp .env.example .env    # VITE_API_BASE_URL defaults to http://localhost:5000/api
+cp .env.example .env    # VITE_API_BASE_URL defaults to http://localhost:5000/api || https://shafran-hms-1.onrender.com/api
 npm run dev              # http://localhost:5173
 ```
 

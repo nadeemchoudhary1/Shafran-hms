@@ -43,6 +43,7 @@ export default function DoctorPatientRecord() {
   const [history, setHistory] = useState([])
   const [labOrders, setLabOrders] = useState([])
   const [radiologyRequests, setRadiologyRequests] = useState([])
+  const [radiologyReportById, setRadiologyReportById] = useState({})
   const [prescriptions, setPrescriptions] = useState([])
   const [activeAdmission, setActiveAdmission] = useState(null)
 
@@ -69,9 +70,36 @@ export default function DoctorPatientRecord() {
       setAppointment(appt)
       setHistory(clinicalHistory)
       setLabOrders(labResult.items || [])
-      setRadiologyRequests(radResult.items || [])
+      const radItems = radResult.items || []
+      setRadiologyRequests(radItems)
       setPrescriptions(rxResult.items || [])
       setActiveAdmission(admissionResult.items?.[0] || null)
+
+      // Issue 3 fix — listRadiologyRequests() only ever returns the bare
+      // request (status/studyName/etc.); it never embeds the report
+      // (findings/impression) or file list. This page used to stop there,
+      // so a doctor could see a request had reached "Completed" but never
+      // the actual findings or a way to open the images — the backend
+      // already had everything, the frontend just never asked for it. The
+      // per-request detail call (radiologyService.getRadiologyRequest,
+      // the exact one radiology/RequestDetail.jsx already uses) is the
+      // only endpoint that returns the report, so it's resolved here for
+      // each Completed request in this already-bounded (≤20, patient-
+      // scoped) list — never a second unbounded fetch.
+      const completed = radItems.filter(r => r.status === 'Completed')
+      const details = await Promise.all(
+        completed.map(r => radiologyService.getRadiologyRequest(r._id).catch(() => null)),
+      )
+      const reportEntries = await Promise.all(
+        details.filter(Boolean).map(async ({ request: req2, report }) => {
+          if (!report) return [req2._id, null]
+          const files = await Promise.all(
+            (report.fileIds || []).map(fid => radiologyService.getRadiologyFileUrl(fid).then(m => ({ _id: fid, ...m })).catch(() => null)),
+          )
+          return [req2._id, { ...report, files: files.filter(Boolean) }]
+        }),
+      )
+      setRadiologyReportById(Object.fromEntries(reportEntries))
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -220,22 +248,40 @@ export default function DoctorPatientRecord() {
                 )}
               </div>
             ))}
-            {radiologyRequests.map(r => (
-              <div key={r._id} className="border border-borderc rounded-lg p-4">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-sm font-medium">{r.studyName}</span>
-                  <Badge status={r.status} />
+            {radiologyRequests.map(r => {
+              const report = radiologyReportById[r._id]
+              return (
+                <div key={r._id} className="border border-borderc rounded-lg p-4">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-sm font-medium">{r.studyName}</span>
+                    <Badge status={r.status} />
+                  </div>
+                  <p className="text-xs text-muted font-mono mt-1">Requested {formatDate(r.requestedAt)}</p>
+                  {r.status === 'Completed' && report && (
+                    <div className="mt-2 text-sm flex flex-col gap-1.5">
+                      {report.findings && <p><span className="font-medium">Findings:</span> {report.findings}</p>}
+                      {report.impression && <p><span className="font-medium">Impression:</span> {report.impression}</p>}
+                      {report.files?.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-1">
+                          {report.files.map(f => (
+                            <a key={f._id} href={f.url} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand-dark hover:underline">
+                              📄 {f.name}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {r.status === 'Completed' && (
+                    r.doctorReviewedAt ? (
+                      <p className="text-xs text-success mt-1">✓ Reviewed {formatDateTime(r.doctorReviewedAt)}</p>
+                    ) : (
+                      <Button variant="secondary" className="mt-2" onClick={() => handleReviewRadiology(r._id)}>Mark Reviewed</Button>
+                    )
+                  )}
                 </div>
-                <p className="text-xs text-muted font-mono mt-1">Requested {formatDate(r.requestedAt)}</p>
-                {r.status === 'Completed' && (
-                  r.doctorReviewedAt ? (
-                    <p className="text-xs text-success mt-1">✓ Reviewed {formatDateTime(r.doctorReviewedAt)}</p>
-                  ) : (
-                    <Button variant="secondary" className="mt-2" onClick={() => handleReviewRadiology(r._id)}>Mark Reviewed</Button>
-                  )
-                )}
-              </div>
-            ))}
+              )
+            })}
           </div>
         </section>
       )}

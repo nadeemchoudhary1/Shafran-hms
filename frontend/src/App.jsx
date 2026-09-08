@@ -78,6 +78,7 @@ import WorkerDashboard from './pages/worker/Dashboard.jsx'
 
 import AdminDashboard from './pages/admin/Dashboard.jsx'
 import AdminUsers from './pages/admin/Users.jsx'
+import AdminRolesPermissions from './pages/admin/RolesPermissions.jsx'
 import AdminPatients from './pages/admin/Patients.jsx'
 import AdminPatientActivity from './pages/admin/PatientActivity.jsx'
 import AdminAppointments from './pages/admin/Appointments.jsx'
@@ -185,6 +186,7 @@ export default function App() {
       {/* Admin */}
       <Route path="/admin" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
       <Route path="/admin/users" element={<RequireRole role="admin" permission="users.view"><AdminUsers /></RequireRole>} />
+      <Route path="/admin/roles-permissions" element={<RequireRole role="admin" permission="permissions.view"><AdminRolesPermissions /></RequireRole>} />
       <Route path="/admin/patients" element={<RequireRole role="admin"><AdminPatients /></RequireRole>} />
       <Route path="/admin/patients/:id" element={<RequireRole role="admin"><AdminPatientActivity /></RequireRole>} />
       <Route path="/admin/appointments" element={<RequireRole role="admin"><AdminAppointments /></RequireRole>} />
@@ -192,6 +194,12 @@ export default function App() {
       <Route path="/admin/tasks" element={<RequireRole role="admin"><AdminTasks /></RequireRole>} />
       <Route path="/admin/audit" element={<RequireRole role="admin"><AdminAudit /></RequireRole>} />
       <Route path="/admin/inventory" element={<RequireRole role="admin"><AdminHospitalInventory /></RequireRole>} />
+      {/* Issue 5 — Admin already holds pharmacy.inventory.view (and every
+          other permission) server-side by default; this was purely a
+          missing frontend route/nav entry. Reuses the same real Pharmacy
+          Inventory screen the pharmacist role uses — no admin-specific
+          duplicate, no mock data. */}
+      <Route path="/admin/pharmacy-inventory" element={<RequireRole role="admin" permission="pharmacy.inventory.view"><PharmacyInventory /></RequireRole>} />
       <Route path="/admin/reports" element={<RequireRole role="admin"><AdminReports /></RequireRole>} />
       <Route path="/admin/settings" element={<RequireRole role="admin"><AdminSettings /></RequireRole>} />
 
