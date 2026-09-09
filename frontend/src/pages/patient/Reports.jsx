@@ -3,6 +3,7 @@ import Layout from '../../components/Layout.jsx'
 import Badge from '../../components/Badge.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
 import * as labService from '../../api/labService.js'
 import * as radiologyService from '../../api/radiologyService.js'
@@ -31,15 +32,19 @@ export default function PatientReports() {
     setLoading(true)
     setError(null)
     try {
-      const [labData, radiologyData] = await Promise.all([
+      const [labResult, radiologyResult] = await Promise.allSettled([
         labService.listMyLabOrders(),
         radiologyService.listMyRadiologyRequests(),
       ])
-      setLabOrders(labData.items || [])
-      const details = await Promise.all(
-        (radiologyData.items || []).map(r => radiologyService.getRadiologyRequest(r._id)),
-      )
-      setRadiologyResults(details.filter(d => d.report))
+      if (labResult.status === 'fulfilled') setLabOrders(labResult.value.items || [])
+      if (radiologyResult.status === 'fulfilled') {
+        const details = await Promise.all(
+          (radiologyResult.value.items || []).map(r => radiologyService.getRadiologyRequest(r._id)),
+        )
+        setRadiologyResults(details.filter(d => d.report))
+      }
+      const failed = [labResult, radiologyResult].find(r => r.status === 'rejected')
+      if (failed) throw failed.reason
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -75,6 +80,7 @@ export default function PatientReports() {
 
   return (
     <Layout title={t('nav.reports')}>
+      <div className="flex justify-end mb-4"><RefreshButton onRefresh={load} /></div>
       {labTests.length === 0 && radiologyResults.length === 0 ? (
         <EmptyState title={t('portal.noReports')} description={t('portal.reportsDescription')} />
       ) : (

@@ -57,7 +57,13 @@
     "unlock": "Unlock",
     "lock": "Lock",
     "menu": "Open menu",
-    "logout": "Log out"
+    "logout": "Log out",
+    "retry": "Retry",
+    "role": "Role",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "refreshData": "Refresh data",
+    "refreshFailed": "Refresh failed. Please try again."
   },
   "nav": {
     "overview": "Overview",
@@ -127,7 +133,11 @@
     "demoAccountsLabel": "Demo accounts — tap to fill",
     "demoPasswordNote": "Password for every demo account:",
     "invalidCredentials": "Invalid email/phone or password. Check the demo credentials below.",
-    "backToLogin": "Back to Login"
+    "backToLogin": "Back to Login",
+    "tagline": "One connected system for every department.",
+    "taglineDescription": "Reception, doctors, laboratory, pharmacy, staff and patients — all working from a single, real-time hospital record.",
+    "demoLabel": "Hospital Management System — Interactive Demo",
+    "emailOrPhonePlaceholder": "you@shafran-demo.com or +992 ..."
   },
   "status": {
     "requested": "Requested",
@@ -259,7 +269,11 @@
     "confirmDischarge": "Discharge this patient? The bed will be released.",
     "noteType": "Note Type",
     "editNote": "Amend Note",
-    "amendReason": "Reason for Amendment"
+    "amendReason": "Reason for Amendment",
+    "vitalsRecorded": "Vitals recorded.",
+    "nursingNoteAdded": "Nursing note added.",
+    "patientDischarged": "Patient discharged.",
+    "patientTransferred": "Patient transferred to new bed."
   },
   "billing": {
     "title": "Billing",
@@ -301,7 +315,13 @@
     "invoiceCreated": "Invoice created.",
     "paymentRecorded": "Payment recorded.",
     "unlockedSuccessfully": "Billing session unlocked.",
-    "autoLockNotice": "This screen locks automatically after 5 minutes of inactivity."
+    "autoLockNotice": "This screen locks automatically after 5 minutes of inactivity.",
+    "confirmIssueBill": "Issue this bill? Items and discount will be locked, and it will become payable.",
+    "billIssued": "Bill issued.",
+    "billCancelled": "Bill cancelled.",
+    "itemAdded": "Item added.",
+    "enterUnitPriceFirst": "Enter a unit price first.",
+    "chargeAdded": "Charge added."
   },
   "radiology": {
     "title": "Radiology",
@@ -333,7 +353,15 @@
     "verifyReport": "Verify Report",
     "dropFilesHere": "Drag a file here or click to upload",
     "acceptedFormats": "Accepted formats: PDF, JPG, JPEG, PNG",
-    "requestCreated": "Radiology request created."
+    "requestCreated": "Radiology request created.",
+    "confirmVerifyReport": "Verify this report? Once verified it becomes visible to the doctor and patient and can only be changed via a correction.",
+    "confirmCancelRequest": "Cancel this radiology request?",
+    "requestScheduled": "Request scheduled.",
+    "imagingComplete": "Imaging marked complete.",
+    "reportDraftSaved": "Report draft saved.",
+    "fileUploaded": "{{name}} uploaded.",
+    "requestCancelled": "Request cancelled.",
+    "reportVerified": "Report verified — now visible to Doctor and Patient."
   },
   "inventory": {
     "title": "Hospital Inventory",
@@ -365,7 +393,8 @@
     "movementHistory": "Inventory Transaction History",
     "transactionType": "Transaction Type",
     "itemAdded": "Item added to hospital inventory.",
-    "separateNotice": "Hospital assets only — separate from Pharmacy Medicine Inventory."
+    "separateNotice": "Hospital assets only — separate from Pharmacy Medicine Inventory.",
+    "confirmRetire": "Retire this quantity? Retirement is a permanent historical state and cannot be undone."
   },
   "portal": {
     "noRecordLinked": "No patient record linked to this account.",
@@ -454,5 +483,159 @@
     "russian": "Русский",
     "tajik": "Тоҷикӣ",
     "selectLanguage": "Language"
+  },
+  "admin": {
+    "users": {
+      "searchPlaceholder": "Search by name or email…",
+      "allRoles": "All roles",
+      "allStatuses": "All statuses",
+      "statusActive": "Active",
+      "statusDisabled": "Disabled",
+      "disable": "Disable",
+      "enable": "Enable",
+      "resetPassword": "Reset Password",
+      "noUsersFound": "No users found",
+      "loadingUsers": "Loading users…",
+      "usersTotal": "Total users: {{count}}",
+      "createUser": "+ Create User",
+      "createUserTitle": "Create User",
+      "fullName": "Full Name",
+      "designation": "Designation",
+      "tempPassword": "Temporary Password",
+      "tempPasswordHint": "The user must change this on first login.",
+      "creating": "Creating…",
+      "userEnabled": "{{name}} enabled.",
+      "userDisabled": "{{name}} disabled.",
+      "roleChanged": "{{name}}'s role changed to {{role}}.",
+      "userCreated": "User created.",
+      "tempPasswordShown": "Temporary password for {{name}}: {{password}} (shown once — share securely)."
+    },
+    "rolesPermissions": {
+      "permissionsUpdated": "{{role}} permissions updated."
+    }
+  },
+  "errors": {
+    "INVALID_CREDENTIALS": "Invalid email/phone or password.",
+    "ACCOUNT_LOCKED": "Too many failed login attempts. Please try again later.",
+    "ACCOUNT_DISABLED": "Account is disabled. Contact your administrator.",
+    "ACCOUNT_SUSPENDED": "Account is suspended. Contact your administrator.",
+    "REFRESH_TOKEN_REQUIRED": "Your session has expired. Please log in again.",
+    "REFRESH_TOKEN_INVALID": "Your session has expired. Please log in again.",
+    "INVALID_AUTH_TOKEN": "Your session has expired. Please log in again.",
+    "AUTH_REQUIRED": "Please log in to continue.",
+    "SESSION_EXPIRED": "Your session has expired. Please log in again.",
+    "PERMISSION_DENIED": "You do not have permission to perform this action.",
+    "VALIDATION_ERROR": "Some of the information provided is invalid.",
+    "INVALID_FIELD_VALUE": "Invalid value for field \"{{field}}\".",
+    "DUPLICATE_VALUE": "This value already exists.",
+    "REQUEST_TOO_LARGE": "Request is too large.",
+    "FILE_TOO_LARGE": "The uploaded file exceeds the maximum allowed size.",
+    "FILE_UPLOAD_ERROR": "There was a problem uploading the file.",
+    "MALFORMED_JSON": "The request could not be understood. Please try again.",
+    "INTERNAL_ERROR": "Something went wrong on our end. Please try again shortly.",
+    "HTTP_400": "This request could not be processed. Please check the details and try again.",
+    "HTTP_401": "Your session has expired. Please log in again.",
+    "HTTP_403": "You do not have permission to perform this action.",
+    "HTTP_404": "The requested item could not be found.",
+    "HTTP_409": "This action conflicts with the current state of the record.",
+    "HTTP_422": "Some of the information provided is invalid.",
+    "HTTP_429": "Too many requests. Please wait a moment and try again.",
+    "HTTP_500": "Something went wrong on our end. Please try again shortly.",
+    "network": "Could not reach the server. Check your connection and try again.",
+    "timeout": "The request took too long and was cancelled. Please try again.",
+    "unknown": "Something went wrong. Please try again."
+  },
+  "gender": {
+    "Male": "Male",
+    "Female": "Female",
+    "Other": "Other"
+  },
+  "priority": {
+    "Routine": "Routine",
+    "Urgent": "Urgent",
+    "STAT": "STAT",
+    "Low": "Low",
+    "Medium": "Medium",
+    "High": "High"
+  },
+  "pageTitles": {
+    "admissionNotFound": "Admission not found",
+    "allAppointments": "All Appointments",
+    "appointments": "Appointments",
+    "auditTrail": "Audit Trail",
+    "bookAppointment": "Book Appointment",
+    "bookNewAppointment": "Book New Appointment",
+    "hospitalOverview": "Hospital Overview",
+    "inventory": "Inventory",
+    "invoice": "Invoice",
+    "invoiceNotFound": "Invoice not found",
+    "labOrder": "Lab Order",
+    "labOrders": "Lab Orders",
+    "laboratoryOverview": "Laboratory — Overview",
+    "myAppointments": "My Appointments",
+    "myDashboard": "My Dashboard",
+    "myProfile": "My Profile",
+    "mySchedule": "My Schedule",
+    "myTasks": "My Tasks",
+    "orderNotFound": "Order not found",
+    "overview": "Overview",
+    "patient": "Patient",
+    "patientDatabase": "Patient Database",
+    "patientJourneys": "Patient Journeys",
+    "patientRecord": "Patient Record",
+    "patientNotFound": "Patient not found",
+    "patients": "Patients",
+    "pharmacyOverview": "Pharmacy — Overview",
+    "prescription": "Prescription",
+    "prescriptionNotFound": "Prescription not found",
+    "prescriptions": "Prescriptions",
+    "receptionOverview": "Reception — Overview",
+    "requestNotFound": "Request not found",
+    "staffTasks": "Staff Tasks",
+    "visitHistory": "Visit History"
+  },
+  "departments": {
+    "Administration": "Administration",
+    "Billing": "Billing",
+    "Cardiology": "Cardiology",
+    "Emergency": "Emergency",
+    "General": "General",
+    "General Medicine": "General Medicine",
+    "General Ward": "General Ward",
+    "Housekeeping": "Housekeeping",
+    "IPD": "IPD",
+    "IT": "IT",
+    "Laboratory": "Laboratory",
+    "Nursing": "Nursing",
+    "Nursing/Ward": "Nursing/Ward",
+    "OPD": "OPD",
+    "Oncology": "Oncology",
+    "Pediatrics": "Pediatrics",
+    "Pharmacy": "Pharmacy",
+    "Private Ward": "Private Ward",
+    "Radiology": "Radiology",
+    "Reception": "Reception",
+    "Store": "Store",
+    "Store Room": "Store Room",
+    "Ward": "Ward"
+  },
+  "tasks": {
+    "startTask": "Start Task",
+    "markCompleted": "Mark Completed",
+    "hideComments": "Hide comments",
+    "commentsCount": "Comments ({{count}})",
+    "addCommentPlaceholder": "Add a comment…",
+    "noTasksAssigned": "No tasks assigned",
+    "noTasksAssignedDescription": "Tasks assigned to you by Admin will appear here.",
+    "movedTo": "Task moved to \"{{status}}\"."
+  },
+  "lab": {
+    "confirmVerifyReport": "Verify this report? Once verified it becomes visible to the doctor and patient and can only be changed via a correction.",
+    "confirmCancelOrder": "Cancel this lab order?",
+    "sampleCollected": "Sample collected.",
+    "orderMarkedTesting": "Order marked \"Testing\".",
+    "resultsEntered": "Results entered.",
+    "reportVerified": "Report verified — now visible to Doctor and Patient.",
+    "orderCancelled": "Order cancelled."
   }
 }

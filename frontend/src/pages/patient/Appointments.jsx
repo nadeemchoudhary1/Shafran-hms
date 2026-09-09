@@ -4,6 +4,7 @@ import Layout from '../../components/Layout.jsx'
 import Badge from '../../components/Badge.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
 import { useToast } from '../../components/Toast.jsx'
 import * as appointmentService from '../../api/appointmentService.js'
@@ -57,10 +58,10 @@ export default function PatientAppointments() {
     }
   }
 
-  if (loading) return <Layout title="My Appointments"><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.myAppointments')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="My Appointments">
+      <Layout title={t('pageTitles.myAppointments')}>
         <p className="text-sm text-danger mb-3">{error}</p>
         <Button variant="secondary" onClick={load}>{t('portal.retry')}</Button>
       </Layout>
@@ -78,9 +79,12 @@ export default function PatientAppointments() {
   }
 
   return (
-    <Layout title="My Appointments">
+    <Layout title={t('pageTitles.myAppointments')}>
       <div className="flex flex-col gap-4">
-        <Button className="self-start" onClick={() => navigate('/patient/book')}>+ Book New Appointment</Button>
+        <div className="flex items-center gap-2">
+          <Button className="self-start" onClick={() => navigate('/patient/book')}>+ Book New Appointment</Button>
+          <RefreshButton onRefresh={load} />
+        </div>
 
         {sorted.length === 0 ? (
           <EmptyState title={t('portal.noAppointments')} description={t('portal.bookFirstAppointment')} />

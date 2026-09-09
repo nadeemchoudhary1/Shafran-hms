@@ -94,17 +94,17 @@ export default function BillingBillDetail() {
 
   useEffect(() => { load() }, [load])
 
-  if (loading) return <BillingLayout title="Invoice"><p className="text-sm text-muted">{t('common.loading')}</p></BillingLayout>
+  if (loading) return <BillingLayout title={t('pageTitles.invoice')}><p className="text-sm text-muted">{t('common.loading')}</p></BillingLayout>
   if (error) {
     return (
-      <BillingLayout title="Invoice">
+      <BillingLayout title={t('pageTitles.invoice')}>
         <p className="text-sm text-danger mb-3">{error}</p>
         <Button variant="secondary" onClick={load}>{t('portal.retry')}</Button>
       </BillingLayout>
     )
   }
   if (!bill || !patient) {
-    return <BillingLayout title="Invoice not found"><p className="text-sm text-muted">Invoice not found.</p></BillingLayout>
+    return <BillingLayout title={t('pageTitles.invoiceNotFound')}><p className="text-sm text-muted">Invoice not found.</p></BillingLayout>
   }
 
   async function runAction(fn) {
@@ -131,10 +131,10 @@ export default function BillingBillDetail() {
   }
 
   function handleIssue() {
-    if (!window.confirm('Issue this bill? Items and discount will be locked, and it will become payable.')) return
+    if (!window.confirm(t('billing.confirmIssueBill'))) return
     runAction(async () => {
       await billingService.issueBill(bill._id)
-      push('Bill issued.', 'success')
+      push(t('billing.billIssued'), 'success')
     })
   }
 
@@ -143,7 +143,7 @@ export default function BillingBillDetail() {
     if (!cancelReason.trim()) return
     runAction(async () => {
       await billingService.cancelBill(bill._id, cancelReason.trim())
-      push('Bill cancelled.', 'success')
+      push(t('billing.billCancelled'), 'success')
       setCancelOpen(false)
     })
   }
@@ -161,7 +161,7 @@ export default function BillingBillDetail() {
         quantity: Number(newItem.quantity) || 1,
         unitPriceMinor: amt,
       })
-      push('Item added.', 'success')
+      push(t('billing.itemAdded'), 'success')
       setNewItem({ serviceId: '', description: '', amount: '', quantity: 1 })
     })
   }
@@ -169,10 +169,10 @@ export default function BillingBillDetail() {
   function chargeSource(fn, sourceId) {
     const priceStr = sourcePrices[sourceId]
     const amt = billingService.toMinor(priceStr)
-    if (!amt) { push('Enter a unit price first.', 'error'); return }
+    if (!amt) { push(t('billing.enterUnitPriceFirst'), 'error'); return }
     runAction(async () => {
       await fn(bill._id, { sourceId, description: sourceDescriptionFor(sourceId), unitPriceMinor: amt })
-      push('Charge added.', 'success')
+      push(t('billing.chargeAdded'), 'success')
     })
   }
 

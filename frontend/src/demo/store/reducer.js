@@ -183,7 +183,7 @@ export function reducer(state, action) {
     case 'CREATE_LAB_ORDER': {
       const { form, by } = action.payload
       const id = `LAB-${uid()}`
-      const order = { ...form, id, status: 'Pending', createdAt: nowISO(), notifiedLab: false }
+      const order = { ...form, id, status: 'Pending', createdAt: nowISO() }
       return {
         ...state,
         labOrders: [order, ...state.labOrders],
@@ -233,7 +233,7 @@ export function reducer(state, action) {
     case 'CREATE_PRESCRIPTION': {
       const { form, by } = action.payload
       const id = `RX-${uid()}`
-      const rx = { ...form, id, status: 'Pending', createdAt: nowISO(), notifiedPharmacy: false }
+      const rx = { ...form, id, status: 'Pending', createdAt: nowISO() }
       return {
         ...state,
         prescriptions: [rx, ...state.prescriptions],
@@ -362,98 +362,11 @@ export function reducer(state, action) {
       }
     }
 
-    case 'DEMO_FORWARD_NOTIFY_LAB': {
-      const { orderIds, by } = action.payload
-      const labOrders = state.labOrders.map(o => orderIds.includes(o.id) ? { ...o, notifiedLab: true } : o)
-      let notifications = state.notifications
-      orderIds.forEach(() => {
-        notifications = pushNotification({ ...state, notifications }, 'U-LAB-1', 'New investigation request received from Doctor.', '/lab')
-      })
-      return {
-        ...state, labOrders, notifications,
-        auditLogs: pushAudit(state, 'Demo Forward: Lab Notified', 'LabOrder', orderIds.join(','), by.name, by.role),
-      }
-    }
-
-    case 'DEMO_FORWARD_NOTIFY_PHARMACY': {
-      const { prescriptionIds, by } = action.payload
-      const prescriptions = state.prescriptions.map(p => prescriptionIds.includes(p.id) ? { ...p, notifiedPharmacy: true } : p)
-      let notifications = state.notifications
-      prescriptionIds.forEach(() => {
-        notifications = pushNotification({ ...state, notifications }, 'U-PHARM-1', 'New prescription received from Doctor.', '/pharmacy')
-      })
-      return {
-        ...state, prescriptions, notifications,
-        auditLogs: pushAudit(state, 'Demo Forward: Pharmacy Notified', 'Prescription', prescriptionIds.join(','), by.name, by.role),
-      }
-    }
-
-    case 'DEMO_FORWARD_GENERIC': {
-      const { userId, message, link, by, entity } = action.payload
-      return {
-        ...state,
-        notifications: pushNotification(state, userId, message, link),
-        auditLogs: pushAudit(state, 'Demo Forward Event', entity || 'System', '-', by.name, by.role, { message }),
-      }
-    }
-
-    case 'DEMO_FORWARD_NEW_TASK': {
-      const { by } = action.payload
-      const id = `TSK-${uid()}`
-      const templates = [
-        { title: 'Transport patient to Radiology', description: 'Escort patient from Ward 2 to Radiology for scheduled scan.', department: 'Radiology', priority: 'Medium' },
-        { title: 'Restock PPE in Emergency Ward', description: 'Emergency ward is low on gloves and masks.', department: 'Housekeeping', priority: 'High' },
-        { title: 'Collect lab samples from Ward 1', description: 'Pick up morning blood samples and deliver to laboratory.', department: 'Laboratory', priority: 'Medium' },
-      ]
-      const t = templates[Math.floor(Math.random() * templates.length)]
-      const task = { id, ...t, assignedTo: 'U-WORK-1', dueDate: new Date().toISOString().slice(0, 10), status: 'Pending', createdBy: 'U-ADMIN-1', createdAt: nowISO(), comments: [] }
-      return {
-        ...state,
-        tasks: [task, ...state.tasks],
-        notifications: pushNotification(state, 'U-WORK-1', `New task assigned: "${task.title}".`, '/worker'),
-        auditLogs: pushAudit(state, 'Demo Forward: New Task Assigned', 'Task', id, 'System', 'admin'),
-      }
-    }
-
-    case 'DEMO_FORWARD_NEW_APPOINTMENT_REQUEST': {
-      const patients = state.patients
-      const p = patients[Math.floor(Math.random() * patients.length)]
-      const doctor = state.doctors[Math.floor(Math.random() * state.doctors.length)]
-      const id = `APT-${uid()}`
-      const d = new Date()
-      d.setDate(d.getDate() + 1)
-      const appt = {
-        id, patientId: p.id, doctorId: doctor.id, department: doctor.department || p.department,
-        date: d.toISOString().slice(0, 10), time: '10:00', status: 'Requested',
-        reason: 'Requested via call center', createdBy: 'system', createdAt: nowISO(),
-        scheduledAt: `${d.toISOString().slice(0, 10)}T10:00:00`,
-      }
-      return {
-        ...state,
-        appointments: [appt, ...state.appointments],
-        notifications: pushNotification(state, 'U-RECEP-1', `New appointment request from ${p.name} via call center.`, '/reception/appointments'),
-        auditLogs: pushAudit(state, 'Demo Forward: New Appointment Request', 'Appointment', id, 'System', 'receptionist'),
-      }
-    }
-
-    case 'DEMO_FORWARD_NEW_STAT_LAB_ORDER': {
-      const patients = state.patients
-      const p = patients[Math.floor(Math.random() * patients.length)]
-      const id = `LAB-${uid()}`
-      const order = { id, patientId: p.id, doctorId: p.doctorId, test: 'STAT Electrolytes', priority: 'STAT', notes: 'Requested urgently from the ward.', status: 'Pending', createdAt: nowISO(), notifiedLab: true }
-      return {
-        ...state,
-        labOrders: [order, ...state.labOrders],
-        notifications: pushNotification(state, 'U-LAB-1', `STAT test requested for ${p.name}.`, '/lab'),
-        auditLogs: pushAudit(state, 'Demo Forward: STAT Lab Order', 'LabOrder', id, 'System', 'lab'),
-      }
-    }
-
     // ===== Radiology (§3) =====
     case 'CREATE_RADIOLOGY_REQUEST': {
       const { form, by } = action.payload
       const id = `RAD-${uid()}`
-      const order = { ...form, id, status: 'Pending', createdAt: nowISO(), notifiedRadiology: false }
+      const order = { ...form, id, status: 'Pending', createdAt: nowISO() }
       return {
         ...state,
         radiologyOrders: [order, ...state.radiologyOrders],
@@ -651,19 +564,6 @@ export function reducer(state, action) {
         ...state,
         bills, payments: [payment, ...state.payments],
         auditLogs: pushAudit(state, 'Payment Recorded', 'Payment', payment.id, by.name, by.role, { amount: amt, method }),
-      }
-    }
-
-    case 'DEMO_FORWARD_NOTIFY_RADIOLOGY': {
-      const { orderIds, by } = action.payload
-      const radiologyOrders = state.radiologyOrders.map(o => orderIds.includes(o.id) ? { ...o, notifiedRadiology: true } : o)
-      let notifications = state.notifications
-      orderIds.forEach(() => {
-        notifications = pushNotification({ ...state, notifications }, 'U-RAD-1', 'New imaging request received from Doctor.', '/radiology')
-      })
-      return {
-        ...state, radiologyOrders, notifications,
-        auditLogs: pushAudit(state, 'Demo Forward: Radiology Notified', 'RadiologyOrder', orderIds.join(','), by.name, by.role),
       }
     }
 

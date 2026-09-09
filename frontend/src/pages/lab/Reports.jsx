@@ -56,7 +56,7 @@ export default function LabReports() {
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={load}>Retry</Button>
+            <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading reports…</div>

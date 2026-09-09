@@ -30,7 +30,7 @@ npm run dev             # listens on http://localhost:5000 by default
 
 ```bash
 npm install
-cp .env.example .env    # VITE_API_BASE_URL defaults to http://localhost:5000/api || https://shafran-hms-1.onrender.com/api
+cp .env.example .env    # VITE_API_BASE_URL defaults to http://localhost:5000/api || https://shafran-hms.onrender.com/api
 npm run dev              # http://localhost:5173
 ```
 
@@ -116,14 +116,6 @@ fields.
 and (for later modules) bill totals/stock quantities are never computed
 or trusted client-side — the frontend always renders whatever the
 backend response says, even after an optimistic-feeling action.
-
-## "DEMO FORWARD"
-
-A holdover button in the header from the original demo build. It only
-still affects modules that remain on the in-memory store — it never
-touches real backend data for Patients/Appointments/Users. Left in
-place per Step 14's "no demo-forward expansion" boundary, not extended
-to any new module.
 
 ## Environment variables
 

@@ -5,11 +5,13 @@ import StatCard from '../../components/StatCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useAuth } from '../../demo/store/AuthContext.jsx'
 import * as appointmentService from '../../api/appointmentService.js'
 import * as consultationService from '../../api/consultationService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { todayISO } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 14C — real backend data only. `appointmentService.listAppointments`
 // auto-scopes a doctor-role caller to their own appointments server-side
@@ -19,6 +21,7 @@ import { todayISO } from '../../utils/dates.js'
 // unscoped patient fetch, since no doctor-scoped patient list endpoint
 // exists.
 export default function DoctorDashboard() {
+  const { t } = useTranslation()
   const { currentUser } = useAuth()
   const navigate = useNavigate()
   const today = todayISO()
@@ -28,31 +31,49 @@ export default function DoctorDashboard() {
   const [todays, setTodays] = useState([])
   const [followUpCount, setFollowUpCount] = useState(0)
 
+  // Fetches exactly what this dashboard shows — today's appointments (for
+  // the stat cards + table) and this doctor's consultations (for the
+  // follow-up count) — never anything else on the app. Shared by the
+  // initial mount and the manual Refresh button so there is exactly one
+  // definition of "what this page needs", per the session-UX requirement
+  // that a refresh action call only the specific data the screen uses.
+  const fetchDashboardData = useCallback(async () => {
+    // allSettled, not all — one endpoint failing must not discard the
+    // other's otherwise-successful data (Part 7: "one failed widget
+    // should not necessarily destroy the entire page").
+    const [apptsResult, consultResult] = await Promise.allSettled([
+      appointmentService.listAppointments({ date: today, limit: 100 }),
+      consultationService.listConsultations({ limit: 100 }),
+    ])
+    if (apptsResult.status === 'fulfilled') setTodays(apptsResult.value.items || [])
+    if (consultResult.status === 'fulfilled') {
+      const items = consultResult.value.items || []
+      setFollowUpCount(items.filter(c => c.followUpDate && c.followUpDate >= today).length)
+    }
+    const failed = [apptsResult, consultResult].find(r => r.status === 'rejected')
+    if (failed) throw failed.reason // still surfaces via the initial-load error state / Refresh button's toast
+  }, [today])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [appts, consultations] = await Promise.all([
-        appointmentService.listAppointments({ date: today, limit: 100 }),
-        consultationService.listConsultations({ limit: 100 }),
-      ])
-      setTodays(appts.items || [])
-      setFollowUpCount((consultations.items || []).filter(c => c.followUpDate && c.followUpDate >= today).length)
+      await fetchDashboardData()
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [today])
+  }, [fetchDashboardData])
 
   useEffect(() => { load() }, [load])
 
-  if (loading) return <Layout title="Overview"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.overview')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Overview">
+      <Layout title={t('pageTitles.overview')}>
         <p className="text-sm text-danger mb-3">{error}</p>
-        <Button variant="secondary" onClick={load}>Retry</Button>
+        <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
       </Layout>
     )
   }
@@ -75,7 +96,10 @@ export default function DoctorDashboard() {
   return (
     <Layout title={`Dr. ${(currentUser.name || '').replace('Dr. ', '')} — Overview`}>
       <div className="flex flex-col gap-6">
-        <p className="text-sm text-muted">Today's schedule for {currentUser.department}.</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted">Today's schedule for {currentUser.department}.</p>
+          <RefreshButton onRefresh={fetchDashboardData} />
+        </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <StatCard label="Today's Appointments" value={sorted.length} />

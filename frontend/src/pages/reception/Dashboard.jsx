@@ -7,10 +7,12 @@ import Badge from '../../components/Badge.jsx'
 import Modal from '../../components/Modal.jsx'
 import PatientSearchOrRegister from '../../components/PatientSearchOrRegister.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import * as appointmentService from '../../api/appointmentService.js'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { todayISO, formatDate } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 16 production-acceptance audit — this page was still reading the
 // mock demo store (state.appointments/state.patients), so it always
@@ -18,6 +20,7 @@ import { todayISO, formatDate } from '../../utils/dates.js'
 // wired to the same real appointmentService/patientService already used
 // by the sibling Appointments.jsx/PatientList.jsx pages.
 export default function ReceptionDashboard() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [registerOpen, setRegisterOpen] = useState(false)
   const today = todayISO()
@@ -27,22 +30,31 @@ export default function ReceptionDashboard() {
   const [todays, setTodays] = useState([])
   const [recentRegistrations, setRecentRegistrations] = useState([])
 
+  // Exactly what this dashboard shows — today's appointments and the 5
+  // most recent registrations. Shared by the initial mount and the manual
+  // Refresh button.
+  const fetchDashboardData = useCallback(async () => {
+    const [apptResult, patientResult] = await Promise.allSettled([
+      appointmentService.listAppointments({ date: today, limit: 100 }),
+      patientService.listPatients({ page: 1, limit: 5 }),
+    ])
+    if (apptResult.status === 'fulfilled') setTodays(apptResult.value.items)
+    if (patientResult.status === 'fulfilled') setRecentRegistrations(patientResult.value.items)
+    const failed = [apptResult, patientResult].find(r => r.status === 'rejected')
+    if (failed) throw failed.reason
+  }, [today])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [apptResult, patientResult] = await Promise.all([
-        appointmentService.listAppointments({ date: today, limit: 100 }),
-        patientService.listPatients({ page: 1, limit: 5 }),
-      ])
-      setTodays(apptResult.items)
-      setRecentRegistrations(patientResult.items)
+      await fetchDashboardData()
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [today])
+  }, [fetchDashboardData])
 
   useEffect(() => { load() }, [load])
 
@@ -58,20 +70,23 @@ export default function ReceptionDashboard() {
   const newPatients = recentRegistrations.filter(p => p.createdAt?.slice(0, 10) === today)
 
   return (
-    <Layout title="Reception — Overview">
+    <Layout title={t('pageTitles.receptionOverview')}>
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted">Front desk workspace for today, {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.</p>
-          <Button onClick={() => setRegisterOpen(true)}>+ Register New Patient</Button>
+          <div className="flex items-center gap-2">
+            <RefreshButton onRefresh={fetchDashboardData} />
+            <Button onClick={() => setRegisterOpen(true)}>+ Register New Patient</Button>
+          </div>
         </div>
 
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={load}>Retry</Button>
+            <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
-          <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading…</div>
+          <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">{t('common.loading')}</div>
         ) : (
           <>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

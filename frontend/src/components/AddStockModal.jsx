@@ -5,6 +5,7 @@ import { useToast } from './Toast.jsx'
 import Modal from './Modal.jsx'
 import { Field, Input, Select, Button } from './FormField.jsx'
 import { todayISO } from '../utils/dates.js'
+import { useTranslation } from '../i18n/I18nContext.jsx'
 
 const NEW_MEDICINE = '__new__'
 
@@ -20,6 +21,7 @@ const EMPTY = {
 // never a free-typed medicine name, so a medicine not yet in the
 // catalog is created first via POST /pharmacy/medicines, then stocked).
 export default function AddStockModal({ open, onClose, onAdded }) {
+  const { t } = useTranslation()
   const { push } = useToast()
   const [catalog, setCatalog] = useState(null)
   const [form, setForm] = useState(EMPTY)
@@ -120,7 +122,7 @@ export default function AddStockModal({ open, onClose, onAdded }) {
           <Field label="Storage Location"><Input value={form.location} onChange={e => set('location', e.target.value)} placeholder="e.g. Shelf A-3" /></Field>
         </div>
         <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={saving || catalog === null}>Add Stock</Button>
         </div>
       </form>

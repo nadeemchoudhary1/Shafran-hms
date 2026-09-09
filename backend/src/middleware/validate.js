@@ -25,7 +25,12 @@ export const validate = (schemas = {}) => (req, res, next) => {
   }
 
   if (fieldErrors.length > 0) {
-    return next(new ApiError(400, 'Validation failed', fieldErrors));
+    // Field-level `message` strings above stay zod's own English text —
+    // out of scope for this pass (hundreds of per-schema custom messages
+    // across the codebase). Only the top-level summary message gets a
+    // stable errorCode; per-field messages still fall back to English on
+    // the frontend, same as before.
+    return next(new ApiError(400, 'Validation failed', fieldErrors, undefined, 'VALIDATION_ERROR'));
   }
 
   next();

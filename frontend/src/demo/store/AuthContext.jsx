@@ -75,7 +75,14 @@ export function AuthProvider({ children }) {
       applySession(accessToken, user)
       return { ok: true, user: normalizeUser(user) }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      // `error` (already resolved to the current language, kept for any
+      // other/older consumer) sits alongside `errorCode`/`params` — the
+      // raw, language-neutral form a caller should prefer to store in
+      // state and re-translate at render time, so a language switch
+      // after a failed login re-translates the visible message instead
+      // of leaving it stuck in whatever language was active when the
+      // error first occurred (i18n completion — Phase 18).
+      return { ok: false, error: getErrorMessage(err), errorCode: err.errorCode, params: err.params }
     }
   }, [applySession])
 

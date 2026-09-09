@@ -19,19 +19,32 @@ import * as radiologyStudyCatalogService from '../services/radiologyStudyCatalog
 import * as ipdWardService from '../services/ipdWardService.js';
 import { logger } from '../utils/logger.js';
 
-// Step — Demo/reference/master data for HMS testing (master & inventory
-// data ONLY: no patients, appointments, consultations, prescriptions, lab
-// orders, admissions, bills, or payments are created here — see
-// seedPharmacy.js/seedIpd.js for the existing patient-dependent
-// transactional demo pipeline, which this script deliberately does not
-// call). Every creation goes through the same service-layer functions the
-// real API routes use — never a raw Model.create() bypassing business
-// logic (atomic stock guards, sequence-generated codes, audit logging).
+// Master/reference data initializer for real hospital operations — not a
+// demo/showcase script. Populates the catalog and starting-inventory data
+// every other module depends on (medicines, pharmacy stock, hospital
+// assets, billing/lab/radiology catalogs, ward/room/bed setup) as real,
+// persisted MongoDB documents, through the exact same service-layer
+// functions the live API routes use (never a raw Model.create() bypassing
+// business logic — atomic stock guards, sequence-generated codes, audit
+// logging).
 //
-// Idempotency: every section checks for an existing matching record
-// (by name, code, or the service's own built-in duplicate check) before
+// Deliberately does NOT create any patient-dependent transactional record
+// (patients, appointments, visits, consultations, lab orders, results,
+// prescriptions, medicine issues, admissions, nursing records, bills,
+// payments, tasks, notifications) — those require real workflow actions
+// or the separate, existing patient-dependent seed chain (seedPatients.js
+// -> seedAppointments.js -> ... -> seedBilling.js) and are out of scope
+// here by design.
+//
+// Idempotency: every section checks for an existing matching record (by
+// name, code, or the service's own built-in duplicate check) before
 // creating anything, and skips if found. Safe to run any number of times
-// against the same database — it only ever fills in what's missing.
+// against the same database — it only ever fills in what's missing, and
+// never overwrites an existing record's fields.
+//
+// Not run automatically on server start — invoked only via the explicit
+// `npm run seed:master` command, so a normal deploy/restart never mutates
+// the database.
 
 const systemActor = (userId) => ({ id: String(userId), role: 'admin' });
 
@@ -45,7 +58,7 @@ const daysFromNow = (n) => {
 // 1. Pharmacy / medicine master data
 // ---------------------------------------------------------------------------
 
-const DEMO_MEDICINES = [
+const MEDICINE_MASTER_DATA = [
   { name: 'Paracetamol', genericName: 'Paracetamol', dosageForm: 'Tablet', strength: '500mg', unit: 'tablet', category: 'Analgesic/Antipyretic', minStock: 100 },
   { name: 'Ibuprofen', genericName: 'Ibuprofen', dosageForm: 'Tablet', strength: '400mg', unit: 'tablet', category: 'NSAID', minStock: 80 },
   { name: 'Amoxicillin', genericName: 'Amoxicillin', dosageForm: 'Capsule', strength: '250mg', unit: 'capsule', category: 'Antibiotic', minStock: 60 },
@@ -68,79 +81,116 @@ const DEMO_MEDICINES = [
   { name: 'Domperidone', genericName: 'Domperidone', dosageForm: 'Tablet', strength: '10mg', unit: 'tablet', category: 'Antiemetic', minStock: 40 },
   { name: 'Ibuprofen Syrup', genericName: 'Ibuprofen', dosageForm: 'Syrup', strength: '100mg/5ml', unit: 'bottle', category: 'NSAID', minStock: 20 },
   { name: 'Paracetamol Syrup', genericName: 'Paracetamol', dosageForm: 'Syrup', strength: '120mg/5ml', unit: 'bottle', category: 'Analgesic/Antipyretic', minStock: 30 },
-  { name: 'Ranitidine', genericName: 'Ranitidine', dosageForm: 'Tablet', strength: '150mg', unit: 'tablet', category: 'Antacid', minStock: 30 },
+  // NDMA contamination concerns led most regulators (US FDA market
+  // withdrawal request April 2020, EMA suspension, and many national
+  // authorities since) to pull ranitidine from active distribution.
+  // Kept in the catalog for reference/historical continuity, but seeded
+  // inactive — never presented as an active, stockable hospital medicine
+  // — and deliberately given no pharmacy batch below.
+  { name: 'Ranitidine', genericName: 'Ranitidine', dosageForm: 'Tablet', strength: '150mg', unit: 'tablet', category: 'Antacid', minStock: 30, isActive: false },
   { name: 'Metronidazole', genericName: 'Metronidazole', dosageForm: 'Tablet', strength: '400mg', unit: 'tablet', category: 'Antibiotic', minStock: 40 },
   { name: 'Ciprofloxacin', genericName: 'Ciprofloxacin', dosageForm: 'Tablet', strength: '500mg', unit: 'tablet', category: 'Antibiotic', minStock: 40 },
   { name: 'Insulin Glargine', genericName: 'Insulin Glargine', dosageForm: 'Injection', strength: '100IU/ml', unit: 'vial', category: 'Antidiabetic', minStock: 10 },
   { name: 'Multivitamin Syrup', genericName: 'Multivitamin', dosageForm: 'Syrup', strength: '', unit: 'bottle', category: 'Vitamin/Supplement', minStock: 20 },
+  { name: 'Normal Saline 0.9%', genericName: 'Sodium Chloride', dosageForm: 'IV Fluid', strength: '0.9% 500ml', unit: 'bottle', category: 'IV Fluid', minStock: 100 },
+  { name: "Ringer's Lactate", genericName: "Compound Sodium Lactate", dosageForm: 'IV Fluid', strength: '500ml', unit: 'bottle', category: 'IV Fluid', minStock: 80 },
+  { name: 'Adrenaline (Epinephrine)', genericName: 'Epinephrine', dosageForm: 'Injection', strength: '1mg/ml', unit: 'ampoule', category: 'Emergency Medicine', minStock: 20 },
+  { name: 'Atropine Sulphate', genericName: 'Atropine', dosageForm: 'Injection', strength: '0.6mg/ml', unit: 'ampoule', category: 'Emergency Medicine', minStock: 20 },
+  { name: 'Amoxicillin Pediatric Suspension', genericName: 'Amoxicillin', dosageForm: 'Suspension', strength: '125mg/5ml', unit: 'bottle', category: 'Antibiotic (Pediatric)', minStock: 25 },
 ];
 
 const seedMedicines = async (actor) => {
   const counts = { created: 0, skipped: 0 };
   const byName = {};
-  for (const m of DEMO_MEDICINES) {
-    try {
-      byName[m.name] = await medicineService.createMedicine(m, actor);
-      counts.created++;
-    } catch (err) {
-      if (err.statusCode === 409) {
-        byName[m.name] = err.data?.candidate || (await Medicine.findOne({ name: m.name }));
-        counts.skipped++;
-      } else {
-        throw err;
-      }
+  for (const m of MEDICINE_MASTER_DATA) {
+    // Checked directly by exact name first, rather than relying solely on
+    // medicineService.createMedicine()'s own duplicate guard: that guard
+    // matches on name+strength+dosageForm using `strength || undefined`,
+    // which does NOT match a stored empty-string strength (several
+    // entries — ORS, Vitamin B Complex, Multivitamin Syrup — have
+    // strength: ''), and Medicine.name has no unique index at the schema
+    // level to catch it downstream either.
+    const existing = await Medicine.findOne({ name: m.name });
+    if (existing) {
+      byName[m.name] = existing;
+      counts.skipped++;
+      continue;
     }
+    byName[m.name] = await medicineService.createMedicine(m, actor);
+    counts.created++;
   }
   return { byName, counts };
 };
 
 // ---------------------------------------------------------------------------
-// 2. Pharmacy inventory batches — realistic mix of Normal / Low Stock /
-// Near Expiry / Expired (see pharmacyInventoryService.computeBatchStockStatus:
-// expiry is checked first, then medicine-wide totalQuantity vs minStock).
-// Batch numbers are prefixed DM- so they never collide with any batches
-// the separate seedPharmacy.js demo pipeline may have already created for
-// the same medicine names.
+// 2. Pharmacy inventory batches — initial reference stock intake, spanning
+// the realistic mix of Normal / Low Stock / Near Expiry / Expired every
+// batch's real, backend-computed fields (expiry date, medicine-wide
+// totalQuantity vs minStock) will naturally produce — never a fabricated
+// status field. Batch numbers are prefixed MST- so they never collide
+// with any batches the separate seedPharmacy.js patient-dependent demo
+// pipeline may have already created for the same medicine names.
 // ---------------------------------------------------------------------------
+
+// Realistic, varied supplier names (free-text field on PharmacyBatch —
+// there is no separate Supplier model in this schema, confirmed by
+// inspection). Assigned thematically per batch below rather than a
+// single repeated string, so the Inventory screen shows real variety.
+const SUPPLIERS = {
+  DUSHANBE: 'Dushanbe Medical Supplies',
+  CENTRAL_ASIA: 'Central Asia Pharma',
+  SHAFRAN_DIST: 'Shafran Medical Distribution',
+  TAJIK_HEALTH: 'Tajik Health Supplies',
+  GLOBAL_MEDICA: 'Global Medica',
+};
 
 const BATCH_PLANS = [
   // -- Normal stock (well above minStock, far from expiry) --
-  { medicine: 'Paracetamol', batchNumber: 'DM-PARA-A', qty: 400, expiry: 400, purchasePrice: 0.5, issuePrice: 1 },
-  { medicine: 'Paracetamol', batchNumber: 'DM-PARA-B', qty: 200, expiry: 550, purchasePrice: 0.5, issuePrice: 1 }, // 2nd batch — FEFO demo
-  { medicine: 'Ibuprofen', batchNumber: 'DM-IBU-A', qty: 250, expiry: 380, purchasePrice: 0.6, issuePrice: 1.2 },
-  { medicine: 'Metformin', batchNumber: 'DM-METF-A', qty: 300, expiry: 420, purchasePrice: 0.7, issuePrice: 1.4 },
-  { medicine: 'Amlodipine', batchNumber: 'DM-AMLO-A', qty: 250, expiry: 450, purchasePrice: 1, issuePrice: 2 },
-  { medicine: 'Losartan', batchNumber: 'DM-LOSA-A', qty: 250, expiry: 450, purchasePrice: 1.1, issuePrice: 2.2 },
-  { medicine: 'ORS', batchNumber: 'DM-ORS-A', qty: 300, expiry: 600, purchasePrice: 0.3, issuePrice: 0.6 },
-  { medicine: 'ORS', batchNumber: 'DM-ORS-B', qty: 150, expiry: 700, purchasePrice: 0.3, issuePrice: 0.6 }, // 2nd batch — FEFO demo
-  { medicine: 'Vitamin B Complex', batchNumber: 'DM-VITB-A', qty: 300, expiry: 500, purchasePrice: 0.4, issuePrice: 0.9 },
-  { medicine: 'Calcium + Vitamin D3', batchNumber: 'DM-CAVD-A', qty: 250, expiry: 500, purchasePrice: 0.5, issuePrice: 1.1 },
-  { medicine: 'Cefixime', batchNumber: 'DM-CFX-A', qty: 150, expiry: 380, purchasePrice: 2, issuePrice: 3.5 },
-  { medicine: 'Ciprofloxacin', batchNumber: 'DM-CIPRO-A', qty: 200, expiry: 400, purchasePrice: 1.5, issuePrice: 3 },
-  { medicine: 'Multivitamin Syrup', batchNumber: 'DM-MVSY-A', qty: 80, expiry: 450, purchasePrice: 1.2, issuePrice: 2.5 },
+  { medicine: 'Paracetamol', batchNumber: 'MST-PARA-A', qty: 400, expiry: 400, purchasePrice: 0.5, issuePrice: 1, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'Paracetamol', batchNumber: 'MST-PARA-B', qty: 200, expiry: 550, purchasePrice: 0.5, issuePrice: 1, supplier: SUPPLIERS.TAJIK_HEALTH }, // 2nd batch — FEFO
+  { medicine: 'Ibuprofen', batchNumber: 'MST-IBU-A', qty: 250, expiry: 380, purchasePrice: 0.6, issuePrice: 1.2, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'Metformin', batchNumber: 'MST-METF-A', qty: 300, expiry: 420, purchasePrice: 0.7, issuePrice: 1.4, supplier: SUPPLIERS.CENTRAL_ASIA },
+  { medicine: 'Amlodipine', batchNumber: 'MST-AMLO-A', qty: 250, expiry: 450, purchasePrice: 1, issuePrice: 2, supplier: SUPPLIERS.CENTRAL_ASIA },
+  { medicine: 'Losartan', batchNumber: 'MST-LOSA-A', qty: 250, expiry: 450, purchasePrice: 1.1, issuePrice: 2.2, supplier: SUPPLIERS.CENTRAL_ASIA },
+  { medicine: 'ORS', batchNumber: 'MST-ORS-A', qty: 300, expiry: 600, purchasePrice: 0.3, issuePrice: 0.6, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'ORS', batchNumber: 'MST-ORS-B', qty: 150, expiry: 700, purchasePrice: 0.3, issuePrice: 0.6, supplier: SUPPLIERS.TAJIK_HEALTH }, // 2nd batch — FEFO
+  { medicine: 'Vitamin B Complex', batchNumber: 'MST-VITB-A', qty: 300, expiry: 500, purchasePrice: 0.4, issuePrice: 0.9, supplier: SUPPLIERS.TAJIK_HEALTH },
+  { medicine: 'Calcium + Vitamin D3', batchNumber: 'MST-CAVD-A', qty: 250, expiry: 500, purchasePrice: 0.5, issuePrice: 1.1, supplier: SUPPLIERS.TAJIK_HEALTH },
+  { medicine: 'Cefixime', batchNumber: 'MST-CFX-A', qty: 150, expiry: 380, purchasePrice: 2, issuePrice: 3.5, supplier: SUPPLIERS.GLOBAL_MEDICA },
+  { medicine: 'Ciprofloxacin', batchNumber: 'MST-CIPRO-A', qty: 200, expiry: 400, purchasePrice: 1.5, issuePrice: 3, supplier: SUPPLIERS.GLOBAL_MEDICA },
+  { medicine: 'Multivitamin Syrup', batchNumber: 'MST-MVSY-A', qty: 80, expiry: 450, purchasePrice: 1.2, issuePrice: 2.5, supplier: SUPPLIERS.TAJIK_HEALTH },
+  { medicine: 'Normal Saline 0.9%', batchNumber: 'MST-NS-A', qty: 500, expiry: 500, purchasePrice: 0.8, issuePrice: 1.5, supplier: SUPPLIERS.SHAFRAN_DIST },
+  { medicine: "Ringer's Lactate", batchNumber: 'MST-RL-A', qty: 300, expiry: 480, purchasePrice: 0.9, issuePrice: 1.6, supplier: SUPPLIERS.SHAFRAN_DIST },
+  { medicine: 'Amoxicillin Pediatric Suspension', batchNumber: 'MST-AMOXPED-A', qty: 60, expiry: 300, purchasePrice: 1.5, issuePrice: 2.8, supplier: SUPPLIERS.CENTRAL_ASIA },
 
   // -- Low stock (below the medicine's own minStock) --
-  { medicine: 'Amoxicillin', batchNumber: 'DM-AMOX-A', qty: 25, expiry: 300, purchasePrice: 1.2, issuePrice: 2 },
-  { medicine: 'Cetirizine', batchNumber: 'DM-CETI-A', qty: 20, expiry: 320, purchasePrice: 0.3, issuePrice: 0.7 },
-  { medicine: 'Diclofenac', batchNumber: 'DM-DICLO-A', qty: 15, expiry: 300, purchasePrice: 0.6, issuePrice: 1.2 },
-  { medicine: 'Salbutamol', batchNumber: 'DM-SALB-A', qty: 6, expiry: 350, purchasePrice: 3, issuePrice: 5.5 },
-  { medicine: 'Domperidone', batchNumber: 'DM-DOMP-A', qty: 12, expiry: 300, purchasePrice: 0.5, issuePrice: 1 },
-  { medicine: 'Ranitidine', batchNumber: 'DM-RANI-A', qty: 10, expiry: 300, purchasePrice: 0.4, issuePrice: 0.8 },
+  { medicine: 'Amoxicillin', batchNumber: 'MST-AMOX-A', qty: 25, expiry: 300, purchasePrice: 1.2, issuePrice: 2, supplier: SUPPLIERS.CENTRAL_ASIA },
+  { medicine: 'Cetirizine', batchNumber: 'MST-CETI-A', qty: 20, expiry: 320, purchasePrice: 0.3, issuePrice: 0.7, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'Diclofenac', batchNumber: 'MST-DICLO-A', qty: 15, expiry: 300, purchasePrice: 0.6, issuePrice: 1.2, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'Salbutamol', batchNumber: 'MST-SALB-A', qty: 6, expiry: 350, purchasePrice: 3, issuePrice: 5.5, supplier: SUPPLIERS.GLOBAL_MEDICA },
+  { medicine: 'Domperidone', batchNumber: 'MST-DOMP-A', qty: 12, expiry: 300, purchasePrice: 0.5, issuePrice: 1, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'Adrenaline (Epinephrine)', batchNumber: 'MST-ADR-A', qty: 8, expiry: 250, purchasePrice: 4, issuePrice: 7, supplier: SUPPLIERS.SHAFRAN_DIST },
 
   // -- Near expiry (within the default 90-day window, config: PHARMACY_NEAR_EXPIRY_DAYS) --
-  { medicine: 'Omeprazole', batchNumber: 'DM-OMEP-A', qty: 70, expiry: 35, purchasePrice: 0.8, issuePrice: 1.5 },
-  { medicine: 'Pantoprazole', batchNumber: 'DM-PANTO-A', qty: 60, expiry: 40, purchasePrice: 1, issuePrice: 1.8 },
-  { medicine: 'Atorvastatin', batchNumber: 'DM-ATORVA-A', qty: 50, expiry: 25, purchasePrice: 1.5, issuePrice: 3 },
-  { medicine: 'Ondansetron', batchNumber: 'DM-ONDA-A', qty: 40, expiry: 45, purchasePrice: 1, issuePrice: 2 },
-  { medicine: 'Metronidazole', batchNumber: 'DM-METRO-A', qty: 60, expiry: 20, purchasePrice: 0.5, issuePrice: 1 },
+  { medicine: 'Omeprazole', batchNumber: 'MST-OMEP-A', qty: 70, expiry: 35, purchasePrice: 0.8, issuePrice: 1.5, supplier: SUPPLIERS.CENTRAL_ASIA },
+  { medicine: 'Pantoprazole', batchNumber: 'MST-PANTO-A', qty: 60, expiry: 40, purchasePrice: 1, issuePrice: 1.8, supplier: SUPPLIERS.CENTRAL_ASIA },
+  { medicine: 'Atorvastatin', batchNumber: 'MST-ATORVA-A', qty: 50, expiry: 25, purchasePrice: 1.5, issuePrice: 3, supplier: SUPPLIERS.GLOBAL_MEDICA },
+  { medicine: 'Ondansetron', batchNumber: 'MST-ONDA-A', qty: 40, expiry: 45, purchasePrice: 1, issuePrice: 2, supplier: SUPPLIERS.GLOBAL_MEDICA },
+  { medicine: 'Metronidazole', batchNumber: 'MST-METRO-A', qty: 60, expiry: 20, purchasePrice: 0.5, issuePrice: 1, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'Atropine Sulphate', batchNumber: 'MST-ATRO-A', qty: 15, expiry: 50, purchasePrice: 3.5, issuePrice: 6, supplier: SUPPLIERS.SHAFRAN_DIST },
 
-  // -- Expired (already past expiry — demonstrates the pharmacy dashboard's expired-stock detection) --
-  { medicine: 'Azithromycin', batchNumber: 'DM-AZITH-EXP', qty: 30, expiry: -15, purchasePrice: 2, issuePrice: 3.5 },
-  { medicine: 'Azithromycin', batchNumber: 'DM-AZITH-A', qty: 60, expiry: 300, purchasePrice: 2, issuePrice: 3.5 }, // 2nd, current batch — FEFO demo
-  { medicine: 'Loratadine', batchNumber: 'DM-LORA-EXP', qty: 25, expiry: -10, purchasePrice: 0.4, issuePrice: 0.9 },
-  { medicine: 'Ibuprofen Syrup', batchNumber: 'DM-IBUSYR-EXP', qty: 10, expiry: -20, purchasePrice: 1.5, issuePrice: 3 },
-  { medicine: 'Paracetamol Syrup', batchNumber: 'DM-PARASYR-EXP', qty: 12, expiry: -5, purchasePrice: 1.2, issuePrice: 2.5 },
-  { medicine: 'Insulin Glargine', batchNumber: 'DM-INSU-EXP', qty: 5, expiry: -30, purchasePrice: 8, issuePrice: 15 },
+  // -- Expired (already past expiry — a real supplier/reference batch can
+  // legitimately start expired if it represents older existing stock
+  // being catalogued, not a fabricated status) --
+  { medicine: 'Azithromycin', batchNumber: 'MST-AZITH-EXP', qty: 30, expiry: -15, purchasePrice: 2, issuePrice: 3.5, supplier: SUPPLIERS.GLOBAL_MEDICA },
+  { medicine: 'Azithromycin', batchNumber: 'MST-AZITH-A', qty: 60, expiry: 300, purchasePrice: 2, issuePrice: 3.5, supplier: SUPPLIERS.GLOBAL_MEDICA }, // 2nd, current batch — FEFO
+  { medicine: 'Loratadine', batchNumber: 'MST-LORA-EXP', qty: 25, expiry: -10, purchasePrice: 0.4, issuePrice: 0.9, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'Ibuprofen Syrup', batchNumber: 'MST-IBUSYR-EXP', qty: 10, expiry: -20, purchasePrice: 1.5, issuePrice: 3, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'Paracetamol Syrup', batchNumber: 'MST-PARASYR-EXP', qty: 12, expiry: -5, purchasePrice: 1.2, issuePrice: 2.5, supplier: SUPPLIERS.DUSHANBE },
+  { medicine: 'Insulin Glargine', batchNumber: 'MST-INSU-EXP', qty: 5, expiry: -30, purchasePrice: 8, issuePrice: 15, supplier: SUPPLIERS.CENTRAL_ASIA },
+
+  // Ranitidine is deliberately given no batch — seeded inactive above,
+  // never presented as stockable.
 ];
 
 const seedBatches = async (medicinesByName, actor) => {
@@ -154,12 +204,15 @@ const seedBatches = async (medicinesByName, actor) => {
       counts.skipped++;
       continue;
     }
+    // addStock() internally creates the matching PharmacyInventoryTransaction
+    // (transactionType: 'STOCK_IN') as part of its own logic — no separate
+    // transaction-seeding step is needed on top of this.
     await pharmacyInventoryService.addStock(
       {
         medicineId: String(medicine._id),
         batchNumber: p.batchNumber,
         expiryDate: daysFromNow(p.expiry),
-        supplier: 'Demo Pharma Supplies',
+        supplier: p.supplier,
         purchasePrice: p.purchasePrice,
         issuePrice: p.issuePrice,
         quantity: p.qty,
@@ -174,10 +227,14 @@ const seedBatches = async (medicinesByName, actor) => {
 // ---------------------------------------------------------------------------
 // 3. Hospital inventory (separate from Pharmacy — assets/consumables/
 // equipment/furniture). `itemCode` is server-generated (sequence-based),
-// so `itemName` is this seed's own stable idempotency key.
+// so `itemName` is this seed's own stable idempotency key. Every item
+// starts in its natural just-created state (status derived server-side
+// from quantity — 'Available' for any quantity > 0) — no assign/damage/
+// maintenance/retire simulation is performed here; those only ever
+// happen through real hospital transactions via the actual UI/API.
 // ---------------------------------------------------------------------------
 
-const DEMO_HOSPITAL_ITEMS = [
+const HOSPITAL_INVENTORY_MASTER_DATA = [
   { itemName: 'Hospital Bed (Standard)', category: 'Ward Equipment', itemType: 'Equipment', quantity: 20, unit: 'piece', department: 'General Ward', location: 'Ward Store', condition: 'Good' },
   { itemName: 'Wheelchair', category: 'Ward Equipment', itemType: 'Equipment', quantity: 8, unit: 'piece', department: 'General', location: 'Main Store', condition: 'Good' },
   { itemName: 'Examination Table', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 6, unit: 'piece', department: 'OPD', location: 'OPD Store', condition: 'Good' },
@@ -198,55 +255,54 @@ const DEMO_HOSPITAL_ITEMS = [
   { itemName: 'Printer', category: 'IT Equipment', itemType: 'Asset', quantity: 6, unit: 'piece', department: 'Administration', location: 'IT Store', condition: 'Good' },
   { itemName: 'Desk (Office)', category: 'Furniture', itemType: 'Furniture', quantity: 15, unit: 'piece', department: 'Administration', location: 'Admin Store', condition: 'Good' },
   { itemName: 'Oxygen Cylinder', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 10, unit: 'piece', department: 'General Ward', location: 'Ward Store', condition: 'Good' },
-];
-
-// A handful of items get an extra service-layer transition after creation
-// so the Hospital Inventory dashboard shows a realistic status mix —
-// `status` is always derived server-side from the quantity buckets
-// (never settable directly at creation), so these calls go through the
-// exact same assign/maintenance/damage/retire operations the real UI uses.
-const STATUS_DEMOS = [
-  { itemName: 'Wheelchair', op: 'assign', quantity: 2, toDepartment: 'Nursing', reason: 'Demo seed — assigned to Nursing' },
-  { itemName: 'Examination Table', op: 'maintenance', quantity: 1, reason: 'Demo seed — routine servicing' },
-  { itemName: 'BP Machine (Sphygmomanometer)', op: 'damage', quantity: 1, reason: 'Demo seed — cracked display' },
-  { itemName: 'Filing Cabinet', op: 'retire', quantity: 1, reason: 'Demo seed — end of life' },
+  { itemName: 'Bedside Locker', category: 'Furniture', itemType: 'Furniture', quantity: 25, unit: 'piece', department: 'IPD', location: 'Ward Store', condition: 'Good' },
+  { itemName: 'Visitor Chair', category: 'Furniture', itemType: 'Furniture', quantity: 20, unit: 'piece', department: 'IPD', location: 'Ward Store', condition: 'Good' },
+  { itemName: 'Storage Cabinet', category: 'Furniture', itemType: 'Furniture', quantity: 10, unit: 'piece', department: 'Store Room', location: 'Store Room', condition: 'Good' },
+  { itemName: 'Patient Monitor', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 8, unit: 'piece', department: 'IPD', location: 'Ward Store', condition: 'Good' },
+  { itemName: 'Infusion Pump', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 10, unit: 'piece', department: 'IPD', location: 'Ward Store', condition: 'Good' },
+  { itemName: 'Oxygen Concentrator', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 4, unit: 'piece', department: 'Emergency', location: 'Emergency Store', condition: 'Good' },
+  { itemName: 'Suction Machine', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 4, unit: 'piece', department: 'Emergency', location: 'Emergency Store', condition: 'Good' },
+  { itemName: 'Nebulizer', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 6, unit: 'piece', department: 'Emergency', location: 'Emergency Store', condition: 'Good' },
+  { itemName: 'ECG Machine', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 3, unit: 'piece', department: 'Emergency', location: 'Emergency Store', condition: 'Good' },
+  { itemName: 'Examination Lamp', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 8, unit: 'piece', department: 'OPD', location: 'OPD Store', condition: 'Good' },
+  // Below its own minimumStock at creation — a real, naturally-derived
+  // low-stock condition (availableQuantity <= minimumStock), not a
+  // fabricated status.
+  { itemName: 'Patient Gown', category: 'Linen', itemType: 'Supply', quantity: 25, unit: 'piece', department: 'IPD', location: 'Linen Store', condition: 'Good', minimumStock: 30 },
+  { itemName: 'Mattress', category: 'Furniture', itemType: 'Furniture', quantity: 22, unit: 'piece', department: 'IPD', location: 'Ward Store', condition: 'Good' },
+  { itemName: 'Privacy Screen', category: 'Furniture', itemType: 'Furniture', quantity: 12, unit: 'piece', department: 'IPD', location: 'Ward Store', condition: 'Good' },
+  { itemName: 'Laptop', category: 'IT Equipment', itemType: 'Asset', quantity: 6, unit: 'piece', department: 'Administration', location: 'IT Store', condition: 'New' },
+  { itemName: 'Barcode Scanner', category: 'IT Equipment', itemType: 'Asset', quantity: 2, unit: 'piece', department: 'Pharmacy', location: 'Pharmacy Store', condition: 'Good' },
+  { itemName: 'Reception Desk', category: 'Furniture', itemType: 'Furniture', quantity: 3, unit: 'piece', department: 'Reception', location: 'Reception Store', condition: 'Good' },
+  { itemName: 'Waiting Chair', category: 'Furniture', itemType: 'Furniture', quantity: 30, unit: 'piece', department: 'Reception', location: 'Reception Store', condition: 'Good' },
+  { itemName: 'Specimen Refrigerator', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 2, unit: 'piece', department: 'Laboratory', location: 'Lab Store', condition: 'Good' },
+  { itemName: 'Lead Apron', category: 'Clinical Equipment', itemType: 'Supply', quantity: 6, unit: 'piece', department: 'Radiology', location: 'Radiology Store', condition: 'Good' },
+  { itemName: 'Billing Counter Desk', category: 'Furniture', itemType: 'Furniture', quantity: 2, unit: 'piece', department: 'Billing', location: 'Billing Store', condition: 'Good' },
+  { itemName: 'Nurse Station Desk', category: 'Furniture', itemType: 'Furniture', quantity: 3, unit: 'piece', department: 'Nursing/Ward', location: 'Ward Store', condition: 'Good' },
+  { itemName: 'Portable Ultrasound Machine', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 1, unit: 'piece', department: 'Radiology', location: 'Radiology Store', condition: 'Good' },
+  { itemName: 'Defibrillator', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 1, unit: 'piece', department: 'Emergency', location: 'Emergency Store', condition: 'Good' },
+  { itemName: 'Autoclave Sterilizer', category: 'Clinical Equipment', itemType: 'Equipment', quantity: 1, unit: 'piece', department: 'Laboratory', location: 'Lab Store', condition: 'Good' },
 ];
 
 const seedHospitalInventory = async (actor) => {
   const counts = { created: 0, skipped: 0 };
-  const byName = {};
-  for (const def of DEMO_HOSPITAL_ITEMS) {
-    let item = await HospitalInventoryItem.findOne({ itemName: def.itemName, isActive: true });
+  for (const def of HOSPITAL_INVENTORY_MASTER_DATA) {
+    const item = await HospitalInventoryItem.findOne({ itemName: def.itemName, isActive: true });
     if (item) {
       counts.skipped++;
-      byName[def.itemName] = item;
       continue;
     }
-    item = await hospitalInventoryService.createItem(def, actor);
+    await hospitalInventoryService.createItem(def, actor);
     counts.created++;
-    byName[def.itemName] = item;
-
-    const demo = STATUS_DEMOS.find((d) => d.itemName === def.itemName);
-    if (demo) {
-      if (demo.op === 'assign') {
-        await hospitalInventoryService.assignItem(item._id, { quantity: demo.quantity, toDepartment: demo.toDepartment, reason: demo.reason }, actor);
-      } else if (demo.op === 'maintenance') {
-        await hospitalInventoryService.sendForMaintenance(item._id, { quantity: demo.quantity, reason: demo.reason }, actor);
-      } else if (demo.op === 'damage') {
-        await hospitalInventoryService.markDamaged(item._id, { quantity: demo.quantity, reason: demo.reason }, actor);
-      } else if (demo.op === 'retire') {
-        await hospitalInventoryService.retireItem(item._id, { quantity: demo.quantity, reason: demo.reason }, actor);
-      }
-    }
   }
   return counts;
 };
 
 // ---------------------------------------------------------------------------
-// 4. Billing service catalog
+// 4. Billing service catalog — prices only, never bills/invoices/payments.
 // ---------------------------------------------------------------------------
 
-const DEMO_SERVICES = [
+const BILLING_SERVICE_CATALOG_DATA = [
   { serviceCode: 'CONSULT-GEN', name: 'General Consultation', category: 'Consultation', defaultPriceMinor: 5000 },
   { serviceCode: 'CONSULT-SPEC', name: 'Specialist Consultation', category: 'Consultation', defaultPriceMinor: 10000 },
   { serviceCode: 'CONSULT-FU', name: 'Follow-up Consultation', category: 'Consultation', defaultPriceMinor: 3000 },
@@ -263,7 +319,7 @@ const DEMO_SERVICES = [
 
 const seedServiceCatalog = async (actor) => {
   const counts = { created: 0, skipped: 0 };
-  for (const s of DEMO_SERVICES) {
+  for (const s of BILLING_SERVICE_CATALOG_DATA) {
     const existing = await BillingServiceCatalog.findOne({ serviceCode: s.serviceCode });
     if (existing) {
       counts.skipped++;
@@ -279,7 +335,7 @@ const seedServiceCatalog = async (actor) => {
 // 5. Lab test catalog
 // ---------------------------------------------------------------------------
 
-const DEMO_LAB_TESTS = [
+const LAB_TEST_CATALOG_DATA = [
   { name: 'Complete Blood Count (CBC)', code: 'CBC', category: 'Hematology', specimenType: 'Blood' },
   { name: 'Hemoglobin', code: 'HB', category: 'Hematology', specimenType: 'Blood', unit: 'g/dL', referenceRange: '13-17 (M), 12-15 (F)' },
   { name: 'Blood Glucose (Fasting)', code: 'GLU-F', category: 'Biochemistry', specimenType: 'Blood', unit: 'mg/dL', referenceRange: '70-100' },
@@ -296,7 +352,7 @@ const DEMO_LAB_TESTS = [
 
 const seedLabCatalog = async (actor) => {
   const counts = { created: 0, skipped: 0 };
-  for (const t of DEMO_LAB_TESTS) {
+  for (const t of LAB_TEST_CATALOG_DATA) {
     try {
       await labTestCatalogService.createTestCatalog(t, actor);
       counts.created++;
@@ -312,7 +368,7 @@ const seedLabCatalog = async (actor) => {
 // 6. Radiology study catalog
 // ---------------------------------------------------------------------------
 
-const DEMO_RADIOLOGY_STUDIES = [
+const RADIOLOGY_STUDY_CATALOG_DATA = [
   { studyName: 'Chest X-Ray', modality: 'X-Ray', code: 'XR-CHEST' },
   { studyName: 'Abdomen X-Ray', modality: 'X-Ray', code: 'XR-ABD' },
   { studyName: 'Ultrasound Abdomen', modality: 'Ultrasound', code: 'US-ABD' },
@@ -325,7 +381,7 @@ const DEMO_RADIOLOGY_STUDIES = [
 
 const seedRadiologyCatalog = async (actor) => {
   const counts = { created: 0, skipped: 0 };
-  for (const s of DEMO_RADIOLOGY_STUDIES) {
+  for (const s of RADIOLOGY_STUDY_CATALOG_DATA) {
     try {
       await radiologyStudyCatalogService.createStudyCatalog(s, actor);
       counts.created++;
@@ -381,8 +437,9 @@ const seedWardSetup = async (actor) => {
 
   const generalWard = await ensureWard({ name: 'General Ward', wardType: 'General', departmentCode: 'GEN', floor: '2nd Floor' });
   const privateWard = await ensureWard({ name: 'Private Ward', wardType: 'Private', departmentCode: 'PVT', floor: '3rd Floor' });
-  // Reuses the existing "ICU" ward if the separate seedIpd.js pipeline
-  // already created one — never creates a second ICU ward.
+  // Reuses the existing "ICU" ward if the separate seedIpd.js
+  // patient-dependent demo pipeline already created one — never creates a
+  // second ICU ward.
   const icuWard = await ensureWard({ name: 'ICU', wardType: 'ICU', departmentCode: 'ICU', floor: '4th Floor' });
 
   const room201 = await ensureRoom({ wardId: String(generalWard._id), roomNumber: '201', roomType: 'General' });
@@ -414,12 +471,12 @@ const seedWardSetup = async (actor) => {
 
 // ---------------------------------------------------------------------------
 
-export const seedDemoData = async () => {
+export const seedMasterData = async () => {
   await seedReferenceData();
 
   const admin = await User.findOne({ role: 'admin' });
   if (!admin) {
-    logger.warn('No admin user found — run `npm run seed:admin` first. Skipping demo data seed.');
+    logger.warn('No admin user found — run `npm run seed:admin` first. Skipping master data seed.');
     return;
   }
   const actor = systemActor(admin._id);
@@ -442,7 +499,7 @@ export const seedDemoData = async () => {
       radiologyStudies,
       wardSetup: wards,
     },
-    'Demo reference/master data seed complete',
+    'Master/reference data seed complete',
   );
 };
 
@@ -450,14 +507,14 @@ const isMainModule = import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isMainModule) {
   connectDB()
-    .then(seedDemoData)
+    .then(seedMasterData)
     .then(() => disconnectDB())
     .then(() => {
-      logger.info('Demo data seed complete');
+      logger.info('Master data seed complete');
       process.exit(0);
     })
     .catch((err) => {
-      logger.error({ err: err.message }, 'Demo data seed failed');
+      logger.error({ err: err.message }, 'Master data seed failed');
       process.exit(1);
     });
 }

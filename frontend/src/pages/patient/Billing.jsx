@@ -3,6 +3,7 @@ import Layout from '../../components/Layout.jsx'
 import Badge from '../../components/Badge.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import * as billingService from '../../api/billingService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
@@ -23,12 +24,14 @@ export default function PatientBilling() {
     setLoading(true)
     setError(null)
     try {
-      const [billResult, paymentResult] = await Promise.all([
+      const [billResult, paymentResult] = await Promise.allSettled([
         billingService.listBills({ limit: 50 }),
         billingService.listPayments({ limit: 50 }),
       ])
-      setBills(billResult.items)
-      setPayments(paymentResult.items)
+      if (billResult.status === 'fulfilled') setBills(billResult.value.items)
+      if (paymentResult.status === 'fulfilled') setPayments(paymentResult.value.items)
+      const failed = [billResult, paymentResult].find(r => r.status === 'rejected')
+      if (failed) throw failed.reason
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -52,6 +55,7 @@ export default function PatientBilling() {
 
   return (
     <Layout title={t('nav.billing')}>
+      <div className="flex justify-end mb-4"><RefreshButton onRefresh={load} /></div>
       {bills.length === 0 ? (
         <EmptyState title={t('portal.noBills')} />
       ) : (

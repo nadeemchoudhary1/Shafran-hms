@@ -9,6 +9,7 @@ import * as labService from '../../api/labService.js'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 14D — the search box queries the real `test` server-side filter
 // (GET /lab/orders?test=…, a substring match on the ordered test names)
@@ -17,6 +18,7 @@ import { formatDate } from '../../utils/dates.js'
 // bounded page (never a full-hospital fetch).
 export default function LabOrdersList() {
   const navigate = useNavigate()
+  const { t } = useTranslation()
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -53,14 +55,14 @@ export default function LabOrdersList() {
   }).sort((a, b) => new Date(b.orderedAt) - new Date(a.orderedAt))
 
   return (
-    <Layout title="Lab Orders">
+    <Layout title={t('pageTitles.labOrders')}>
       <div className="flex flex-col gap-4">
         <SearchInput value={q} onChange={setQ} placeholder="Search by patient, MRN or test…" />
 
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={() => load(q.trim())}>Retry</Button>
+            <Button variant="secondary" onClick={() => load(q.trim())}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading orders…</div>
@@ -74,7 +76,7 @@ export default function LabOrdersList() {
               { key: 'mrn', label: 'MRN', render: r => <span className="font-mono text-xs">{patientById[r.patientId]?.mrn || '—'}</span> },
               { key: 'test', label: 'Test', render: r => r.tests.map(t => t.name).join(', ') },
               { key: 'date', label: 'Order Date', render: r => formatDate(r.orderedAt) },
-              { key: 'priority', label: 'Priority', render: r => <Badge tone={r.priority === 'STAT' ? 'danger' : r.priority === 'Urgent' ? 'warning' : 'neutral'}>{r.priority}</Badge> },
+              { key: 'priority', label: t('common.priority'), render: r => <Badge tone={r.priority === 'STAT' ? 'danger' : r.priority === 'Urgent' ? 'warning' : 'neutral'}>{t(`priority.${r.priority}`)}</Badge> },
               { key: 'status', label: 'Status', render: r => <Badge status={r.status} /> },
             ]}
             rows={filtered}

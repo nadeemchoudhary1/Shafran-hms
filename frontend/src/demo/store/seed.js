@@ -175,17 +175,17 @@ export function buildSeedState() {
     {
       id: 'LAB-000001', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000001',
       test: 'CBC', priority: 'Routine', notes: 'Baseline CBC before starting chemotherapy.',
-      status: 'Verified', createdAt: addDays(-42, 10, 46), notifiedLab: true,
+      status: 'Verified', createdAt: addDays(-42, 10, 46),
     },
     {
       id: 'LAB-000002', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000003',
       test: 'Tumour Marker Panel (CA 15-3)', priority: 'Routine', notes: 'Track response to neoadjuvant chemotherapy.',
-      status: 'Verified', createdAt: addDays(-28, 11, 31), notifiedLab: true,
+      status: 'Verified', createdAt: addDays(-28, 11, 31),
     },
     {
       id: 'LAB-000003', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000005',
       test: 'CBC', priority: 'Routine', notes: 'Repeat CBC after consultation.',
-      status: 'Verified', createdAt: addDays(-6, 10, 46), notifiedLab: true,
+      status: 'Verified', createdAt: addDays(-6, 10, 46),
     },
   ]
 
@@ -226,14 +226,14 @@ export function buildSeedState() {
         { id: 'PXM-1', medicineId: 'MED-006', name: 'Ondansetron', dose: '8 mg', frequency: '2 times daily', duration: '5 days', quantity: 10, instructions: 'Before meals, for nausea' },
         { id: 'PXM-2', medicineId: 'MED-001', name: 'Paracetamol', dose: '500 mg', frequency: '3 times daily', duration: '5 days', quantity: 15, instructions: 'After food, for fever/pain' },
       ],
-      status: 'Issued', createdAt: addDays(-42, 10, 50), notifiedPharmacy: true,
+      status: 'Issued', createdAt: addDays(-42, 10, 50),
     },
     {
       id: 'RX-000002', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000004',
       medicines: [
         { id: 'PXM-3', medicineId: 'MED-007', name: 'Tamoxifen', dose: '20 mg', frequency: 'Once daily', duration: '30 days', quantity: 20, instructions: 'Same time every day, long-term hormone therapy' },
       ],
-      status: 'Issued', createdAt: addDays(-21, 10, 40), notifiedPharmacy: true,
+      status: 'Issued', createdAt: addDays(-21, 10, 40),
     },
     {
       id: 'RX-000003', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000005',
@@ -241,7 +241,7 @@ export function buildSeedState() {
         { id: 'PXM-4', medicineId: 'MED-006', name: 'Ondansetron', dose: '8 mg', frequency: '2 times daily', duration: '5 days', quantity: 10, instructions: 'Before meals, for nausea' },
         { id: 'PXM-5', medicineId: 'MED-001', name: 'Paracetamol', dose: '500 mg', frequency: '3 times daily', duration: '5 days', quantity: 15, instructions: 'After food, for fever/pain' },
       ],
-      status: 'Issued', createdAt: addDays(-6, 10, 50), notifiedPharmacy: true,
+      status: 'Issued', createdAt: addDays(-6, 10, 50),
     },
   ]
 
@@ -271,21 +271,20 @@ export function buildSeedState() {
     },
   ]
 
-  // ===== Radiology (§3) — one historical verified study, one awaiting Demo
-  // Forward from Doctor to Radiology, exactly like the Lab/Pharmacy pattern. =====
+  // ===== Radiology (§3) — one historical verified study, one pending. =====
   const radiologyOrders = [
     {
       id: 'RAD-000001', patientId: 'SH-000001', doctorId: 'U-DOC-1', consultationId: 'CON-000001',
       studyType: 'X-Ray', bodyPart: 'Chest', priority: 'Routine',
       notes: 'Baseline chest X-ray before starting chemotherapy.',
-      status: 'Verified', createdAt: addDays(-42, 10, 47), notifiedRadiology: true,
+      status: 'Verified', createdAt: addDays(-42, 10, 47),
       scheduledAt: addDays(-42, 13, 30),
     },
     {
       id: 'RAD-000002', patientId: 'SH-000005', doctorId: 'U-DOC-1', consultationId: null,
       studyType: 'CT Scan', bodyPart: 'Abdomen', priority: 'Urgent',
       notes: 'Routine screening follow-up.',
-      status: 'Pending', createdAt: addDays(-1, 15, 5), notifiedRadiology: false,
+      status: 'Pending', createdAt: addDays(-1, 15, 5),
     },
   ]
 

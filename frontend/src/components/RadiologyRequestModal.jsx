@@ -70,7 +70,7 @@ export default function RadiologyRequestModal({ open, onClose, patientName, visi
         <Field label="Body Part / Region"><Input value={form.bodyPart} onChange={e => set('bodyPart', e.target.value)} placeholder="e.g. Chest, Abdomen" /></Field>
         <Field label={t('common.priority')} required>
           <Select value={form.priority} onChange={e => set('priority', e.target.value)}>
-            <option>Routine</option><option>Urgent</option>
+            <option value="Routine">{t('priority.Routine')}</option><option value="Urgent">{t('priority.Urgent')}</option>
           </Select>
         </Field>
         <Field label={t('common.notes')}><Textarea rows={2} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Any additional instructions…" /></Field>

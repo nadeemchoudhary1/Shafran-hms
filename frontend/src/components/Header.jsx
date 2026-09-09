@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../demo/store/AuthContext.jsx'
-import { useActions } from '../demo/store/actions.js'
 import { useToast } from './Toast.jsx'
 import NotificationsPanel from './NotificationsPanel.jsx'
 import LanguageSwitcher from './LanguageSwitcher.jsx'
@@ -9,13 +8,11 @@ import { useTranslation } from '../i18n/I18nContext.jsx'
 import * as notificationService from '../api/notificationService.js'
 import { getErrorMessage } from '../api/errors.js'
 
-// Step 14I — the notification bell/unread count/panel are now real
-// backend data (GET /notifications, /notifications/unread-count, PATCH
-// .../read, PATCH .../read-all — all scoped to the caller's own
-// recipientId server-side, no admin bypass). Current-user display,
-// logout, role-based nav and the Demo Forward button below are
-// unchanged and untouched — Demo Forward still drives the unrelated
-// mock demo-store simulation for every other still-mock module.
+// Step 14I — the notification bell/unread count/panel are real backend
+// data (GET /notifications, /notifications/unread-count, PATCH .../read,
+// PATCH .../read-all — all scoped to the caller's own recipientId
+// server-side, no admin bypass). Current-user display, logout and
+// role-based nav are unchanged and untouched.
 const UNREAD_POLL_MS = 60000
 
 // Most roles' "My Tasks" page lives at /<role>/tasks, but a few role
@@ -36,7 +33,6 @@ const TASKS_PATH_BY_ROLE = {
 
 export default function Header({ onMenuClick, title }) {
   const { currentUser, logout } = useAuth()
-  const { demoForward } = useActions()
   const { push } = useToast()
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -107,11 +103,6 @@ export default function Header({ onMenuClick, title }) {
     }
   }
 
-  function handleForward() {
-    demoForward()
-    push('Demo Forward: simulated the next external event.', 'brand')
-  }
-
   return (
     <header className="sticky top-0 z-20 bg-surface/95 backdrop-blur border-b border-borderc">
       <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3">
@@ -122,20 +113,6 @@ export default function Header({ onMenuClick, title }) {
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <LanguageSwitcher />
-          <button
-            onClick={handleForward}
-            title="Simulate the next external event for this role"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-saffron/40 bg-saffron-tint text-saffron-dark px-3 py-2 text-xs font-semibold hover:bg-saffron/20 transition-colors"
-          >
-            ⏩ DEMO FORWARD
-          </button>
-          <button
-            onClick={handleForward}
-            title="Demo Forward"
-            className="sm:hidden w-9 h-9 rounded-lg border border-saffron/40 bg-saffron-tint text-saffron-dark flex items-center justify-center"
-          >
-            ⏩
-          </button>
 
           <div className="relative">
             <button

@@ -5,6 +5,7 @@ import StatCard from '../../components/StatCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import * as radiologyService from '../../api/radiologyService.js'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
@@ -23,21 +24,30 @@ export default function RadiologyDashboard() {
   const [requests, setRequests] = useState([])
   const [patientById, setPatientById] = useState({})
 
+  // Exactly what this dashboard shows — active radiology requests (+ the
+  // patient names they reference). Shared by the initial mount and the
+  // manual Refresh button.
+  const fetchDashboardData = useCallback(async () => {
+    const { items } = await radiologyService.listRadiologyRequests({ limit: 100 })
+    setRequests(items)
+    const uniqueIds = [...new Set(items.map(r => r.patientId))]
+    if (uniqueIds.length) {
+      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
+      setPatientById(prev => ({ ...prev, ...Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])) }))
+    }
+  }, [])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const { items } = await radiologyService.listRadiologyRequests({ limit: 100 })
-      setRequests(items)
-      const uniqueIds = [...new Set(items.map(r => r.patientId))]
-      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
-      setPatientById(Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])))
+      await fetchDashboardData()
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [fetchDashboardData])
 
   useEffect(() => { load() }, [load])
 
@@ -65,6 +75,10 @@ export default function RadiologyDashboard() {
   return (
     <Layout title={`${t('radiology.title')} — ${t('nav.overview')}`}>
       <div className="flex flex-col gap-6">
+        <div className="flex justify-end">
+          <RefreshButton onRefresh={fetchDashboardData} />
+        </div>
+
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {Object.entries(counts).map(([k, v]) => <StatCard key={k} label={k} value={v} />)}
         </div>

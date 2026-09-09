@@ -7,6 +7,7 @@ import Badge from '../../components/Badge.jsx'
 import { Button } from '../../components/FormField.jsx'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 14C — real backend data only, server-side search (never fetch the
 // whole patient list to filter it client-side — mirrors reception's
@@ -17,6 +18,7 @@ import { getErrorMessage } from '../../api/errors.js'
 // other patients.view-holding staff role. Visit/consultation access
 // stays doctor-scoped (see PatientRecord.jsx).
 export default function DoctorPatients() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [items, setItems] = useState([])
@@ -43,14 +45,14 @@ export default function DoctorPatients() {
   }, [q, refreshKey])
 
   return (
-    <Layout title="Patients">
+    <Layout title={t('pageTitles.patients')}>
       <div className="flex flex-col gap-4">
         <SearchInput value={q} onChange={setQ} placeholder="Search by name or MRN…" />
 
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={() => setRefreshKey(k => k + 1)}>Retry</Button>
+            <Button variant="secondary" onClick={() => setRefreshKey(k => k + 1)}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading patients…</div>

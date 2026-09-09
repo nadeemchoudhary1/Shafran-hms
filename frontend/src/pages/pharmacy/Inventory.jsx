@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import SearchInput from '../../components/SearchInput.jsx'
@@ -6,9 +7,11 @@ import Badge from '../../components/Badge.jsx'
 import Tabs from '../../components/Tabs.jsx'
 import AddStockModal from '../../components/AddStockModal.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import * as pharmacyService from '../../api/pharmacyService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { formatDate, formatDateTime } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 const TABS = [
   { key: 'all', label: 'All' },
@@ -25,8 +28,21 @@ const TABS = [
 // medicineId on the fetched (bounded, limit 100) page via GET
 // /pharmacy/medicines/:id, same pattern as Lab/Radiology's staff pages.
 export default function PharmacyInventory() {
+  const { t } = useTranslation()
   const [q, setQ] = useState('')
-  const [tab, setTab] = useState('all')
+  // Tab lives in the URL (?tab=) so it survives a hard reload, per the
+  // session-UX requirement that page progress (selected tab) isn't lost
+  // on F5 — mirrors the /doctor/patients/:id?tab= pattern.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = searchParams.get('tab') || 'all'
+  const setTab = useCallback(nextTab => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      if (nextTab === 'all') next.delete('tab')
+      else next.set('tab', nextTab)
+      return next
+    }, { replace: true })
+  }, [setSearchParams])
   const [addOpen, setAddOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -34,34 +50,47 @@ export default function PharmacyInventory() {
   const [transactions, setTransactions] = useState([])
   const [medicineById, setMedicineById] = useState({})
 
+  // Exactly what this page shows — inventory batches + transaction
+  // history (+ the medicine names they reference). Shared by the initial
+  // mount and the manual Refresh button.
+  const fetchDashboardData = useCallback(async () => {
+    const [batchResult, txResult] = await Promise.allSettled([
+      pharmacyService.listBatches({ limit: 100 }),
+      pharmacyService.listTransactions({ limit: 100 }),
+    ])
+    const batchItems = batchResult.status === 'fulfilled' ? batchResult.value.items : []
+    const txItems = txResult.status === 'fulfilled' ? txResult.value.items : []
+    if (batchResult.status === 'fulfilled') setBatches(batchItems)
+    if (txResult.status === 'fulfilled') setTransactions(txItems)
+    const uniqueIds = [...new Set([...batchItems.map(b => b.medicineId), ...txItems.map(t => t.medicineId)])]
+    if (uniqueIds.length) {
+      const medicines = await Promise.all(uniqueIds.map(mid => pharmacyService.getMedicine(mid).catch(() => null)))
+      setMedicineById(prev => ({ ...prev, ...Object.fromEntries(uniqueIds.map((mid, i) => [mid, medicines[i]])) }))
+    }
+    const failed = [batchResult, txResult].find(r => r.status === 'rejected')
+    if (failed) throw failed.reason
+  }, [])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [batchResult, txResult] = await Promise.all([
-        pharmacyService.listBatches({ limit: 100 }),
-        pharmacyService.listTransactions({ limit: 100 }),
-      ])
-      setBatches(batchResult.items)
-      setTransactions(txResult.items)
-      const uniqueIds = [...new Set([...batchResult.items.map(b => b.medicineId), ...txResult.items.map(t => t.medicineId)])]
-      const medicines = await Promise.all(uniqueIds.map(mid => pharmacyService.getMedicine(mid).catch(() => null)))
-      setMedicineById(Object.fromEntries(uniqueIds.map((mid, i) => [mid, medicines[i]])))
+      await fetchDashboardData()
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [fetchDashboardData])
 
   useEffect(() => { load() }, [load])
 
-  if (loading) return <Layout title="Inventory"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.inventory')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Inventory">
+      <Layout title={t('pageTitles.inventory')}>
         <p className="text-sm text-danger mb-3">{error}</p>
-        <Button variant="secondary" onClick={load}>Retry</Button>
+        <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
       </Layout>
     )
   }
@@ -85,11 +114,14 @@ export default function PharmacyInventory() {
   const tabsWithCounts = TABS.map(t => ({ ...t, count: counts[t.key] }))
 
   return (
-    <Layout title="Inventory">
+    <Layout title={t('pageTitles.inventory')}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SearchInput value={q} onChange={setQ} placeholder="Search medicine…" />
-          <Button onClick={() => setAddOpen(true)}>+ Add Medicine Stock</Button>
+          <div className="flex items-center gap-2">
+            <RefreshButton onRefresh={fetchDashboardData} />
+            <Button onClick={() => setAddOpen(true)}>+ Add Medicine Stock</Button>
+          </div>
         </div>
 
         <Tabs tabs={tabsWithCounts} active={tab} onChange={setTab} />

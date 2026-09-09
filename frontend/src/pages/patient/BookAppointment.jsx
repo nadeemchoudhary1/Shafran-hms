@@ -88,10 +88,10 @@ export default function BookAppointment() {
     }
   }
 
-  if (loadingDoctors) return <Layout title="Book Appointment"><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
+  if (loadingDoctors) return <Layout title={t('pageTitles.bookAppointment')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (loadError) {
     return (
-      <Layout title="Book Appointment">
+      <Layout title={t('pageTitles.bookAppointment')}>
         <p className="text-sm text-danger mb-3">{loadError}</p>
         <Button variant="secondary" onClick={() => window.location.reload()}>{t('portal.retry')}</Button>
       </Layout>
@@ -100,7 +100,7 @@ export default function BookAppointment() {
 
   if (confirmed) {
     return (
-      <Layout title="Book Appointment">
+      <Layout title={t('pageTitles.bookAppointment')}>
         <div className="bg-surface border border-borderc rounded-xl p-6 shadow-card text-center max-w-md mx-auto">
           <p className="font-display text-lg font-semibold text-ink mb-2">Appointment Requested</p>
           <p className="text-sm text-muted mb-5">{selectedDoctor?.name} · {department}<br />{confirmed.date} at {confirmed.time}</p>
@@ -114,7 +114,7 @@ export default function BookAppointment() {
   }
 
   return (
-    <Layout title="Book New Appointment">
+    <Layout title={t('pageTitles.bookNewAppointment')}>
       <form onSubmit={handleConfirm} className="max-w-xl flex flex-col gap-4">
         <Field label="Department" required>
           <Select value={department} onChange={e => { setDepartment(e.target.value); setDoctorId('') }}>

@@ -7,6 +7,7 @@ import { Select, Input, Button } from '../../components/FormField.jsx'
 import * as appointmentService from '../../api/appointmentService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 16 production-acceptance audit — this page was still reading the
 // mock demo store (state.appointments/state.doctors), so it always
@@ -17,6 +18,7 @@ import { formatDate } from '../../utils/dates.js'
 // 16 reports) — routing a real patient id into that mock lookup would
 // only produce a blank page.
 export default function AdminAppointments() {
+  const { t } = useTranslation()
   const [date, setDate] = useState('')
   const [doctorId, setDoctorId] = useState('')
   const [doctors, setDoctors] = useState([])
@@ -47,7 +49,7 @@ export default function AdminAppointments() {
   const byDept = useMemo(() => departments.map(d => ({ d, count: items.filter(a => a.departmentCode === d).length })), [departments, items])
 
   return (
-    <Layout title="All Appointments">
+    <Layout title={t('pageTitles.allAppointments')}>
       <div className="flex flex-col gap-5">
         {byDept.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -67,7 +69,7 @@ export default function AdminAppointments() {
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={load}>Retry</Button>
+            <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading appointments…</div>

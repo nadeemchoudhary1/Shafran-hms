@@ -9,6 +9,7 @@ import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { useToast } from '../../components/Toast.jsx'
 import { formatDateTime } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 14E — real backend dispensing via POST /pharmacy/issues. There is
 // deliberately no batch picker: `createIssueSchema` only ever accepts
@@ -19,6 +20,7 @@ import { formatDateTime } from '../../utils/dates.js'
 // History are the exact values the backend snapshotted at issue time —
 // never recomputed from current inventory pricing.
 export default function PharmacyPrescriptionDetail() {
+  const { t } = useTranslation()
   const { id } = useParams()
   const navigate = useNavigate()
   const { push } = useToast()
@@ -49,17 +51,17 @@ export default function PharmacyPrescriptionDetail() {
 
   useEffect(() => { load() }, [load])
 
-  if (loading) return <Layout title="Prescription"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.prescription')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Prescription">
+      <Layout title={t('pageTitles.prescription')}>
         <p className="text-sm text-danger mb-3">{error}</p>
-        <Button variant="secondary" onClick={load}>Retry</Button>
+        <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
       </Layout>
     )
   }
   if (!rx || !patient) {
-    return <Layout title="Prescription not found"><p className="text-sm text-muted">Prescription not found.</p></Layout>
+    return <Layout title={t('pageTitles.prescriptionNotFound')}><p className="text-sm text-muted">Prescription not found.</p></Layout>
   }
 
   const dispensable = ['Finalized', 'Partially Dispensed'].includes(rx.status)

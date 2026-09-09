@@ -7,6 +7,7 @@ import { useAuth } from '../../demo/store/AuthContext.jsx'
 import * as userService from '../../api/userService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { ROLE_LABELS } from '../../utils/permissions.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Issue 4 — Admin "Roles & Permissions". Built entirely around the
 // existing backend permission architecture (Permission/Role models,
@@ -58,6 +59,7 @@ const isProtected = (key) => PROTECTED_PREFIXES.some(p => key.startsWith(p))
 export default function AdminRolesPermissions() {
   const { hasPermission } = useAuth()
   const { push } = useToast()
+  const { t } = useTranslation()
   const canManage = hasPermission('permissions.manage')
 
   const [loading, setLoading] = useState(true)
@@ -137,7 +139,7 @@ export default function AdminRolesPermissions() {
     try {
       const updated = await userService.updateRolePermissions(currentRole.key, Array.from(selected))
       setRoles(list => list.map(r => (r.key === updated.key ? updated : r)))
-      push(`${ROLE_LABELS[currentRole.key] || currentRole.label} permissions updated.`, 'success')
+      push(t('admin.rolesPermissions.permissionsUpdated', { role: t(`roles.${currentRole.key}`) }), 'success')
     } catch (err) {
       push(getErrorMessage(err), 'error')
     } finally {
@@ -145,21 +147,21 @@ export default function AdminRolesPermissions() {
     }
   }
 
-  if (loading) return <Layout title="Roles & Permissions"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (loading) return <Layout title={t('nav.rolesPermissions')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Roles & Permissions">
+      <Layout title={t('nav.rolesPermissions')}>
         <p className="text-sm text-danger mb-3">{error}</p>
-        <Button variant="secondary" onClick={load}>Retry</Button>
+        <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
       </Layout>
     )
   }
 
   return (
-    <Layout title="Roles & Permissions">
+    <Layout title={t('nav.rolesPermissions')}>
       <div className="flex flex-col gap-4">
         <Tabs
-          tabs={roles.map(r => ({ key: r.key, label: ROLE_LABELS[r.key] || r.label }))}
+          tabs={roles.map(r => ({ key: r.key, label: t(`roles.${r.key}`) }))}
           active={activeRole}
           onChange={setActiveRole}
         />
@@ -168,7 +170,7 @@ export default function AdminRolesPermissions() {
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-lg font-semibold text-ink">{ROLE_LABELS[currentRole.key] || currentRole.label}</h2>
+                <h2 className="font-display text-lg font-semibold text-ink">{t(`roles.${currentRole.key}`)}</h2>
                 <p className="text-sm text-muted">
                   {currentRole.key === 'patient'
                     ? 'Patient accounts are not managed through role permissions.'

@@ -8,6 +8,7 @@ import { Button } from '../../components/FormField.jsx'
 import * as prescriptionService from '../../api/prescriptionService.js'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Restricted, medication-focused patient list — real backend data only,
 // built from the same bounded prescriptions page as PrescriptionsList.jsx
@@ -17,6 +18,7 @@ import { getErrorMessage } from '../../api/errors.js'
 // permissionCatalog.js), so that data is genuinely unavailable to this
 // role, not merely hidden by this page.
 export default function PharmacyPatients() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(true)
@@ -50,7 +52,7 @@ export default function PharmacyPatients() {
   const filtered = rows.filter(r => !term || r.patient.name.toLowerCase().includes(term) || r.patient.mrn.toLowerCase().includes(term))
 
   return (
-    <Layout title="Patients">
+    <Layout title={t('pageTitles.patients')}>
       <div className="flex flex-col gap-4">
         <p className="text-xs text-muted bg-base/60 border border-borderc rounded-lg px-3 py-2">
           Restricted view — medication-relevant information only. Doctor notes, unrelated history and hospital-wide admin data are not shown here.
@@ -60,7 +62,7 @@ export default function PharmacyPatients() {
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={load}>Retry</Button>
+            <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading patients…</div>

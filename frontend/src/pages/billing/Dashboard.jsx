@@ -6,6 +6,7 @@ import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
 import CreateInvoiceModal from '../../components/CreateInvoiceModal.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import * as billingService from '../../api/billingService.js'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
@@ -27,25 +28,41 @@ export default function BillingDashboard() {
   const [payments, setPayments] = useState([])
   const [patientById, setPatientById] = useState({})
 
+  // Exactly what this dashboard shows — bills + payments (+ the patient
+  // names they reference). Shared by the initial mount and the manual
+  // Refresh button. allSettled (Part 7) — one failing endpoint must not
+  // discard the other's otherwise-successful data; billing calculations
+  // themselves are untouched, this only refetches the same
+  // already-authoritative backend fields.
+  const fetchDashboardData = useCallback(async () => {
+    const [billResult, paymentResult] = await Promise.allSettled([
+      billingService.listBills({ limit: 100 }),
+      billingService.listPayments({ limit: 100 }),
+    ])
+    const billItems = billResult.status === 'fulfilled' ? billResult.value.items : []
+    const paymentItems = paymentResult.status === 'fulfilled' ? paymentResult.value.items : []
+    if (billResult.status === 'fulfilled') setBills(billItems)
+    if (paymentResult.status === 'fulfilled') setPayments(paymentItems)
+    const uniqueIds = [...new Set([...billItems.map(b => b.patientId), ...paymentItems.map(p => p.patientId)])]
+    if (uniqueIds.length) {
+      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
+      setPatientById(prev => ({ ...prev, ...Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])) }))
+    }
+    const failed = [billResult, paymentResult].find(r => r.status === 'rejected')
+    if (failed) throw failed.reason
+  }, [])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [billResult, paymentResult] = await Promise.all([
-        billingService.listBills({ limit: 100 }),
-        billingService.listPayments({ limit: 100 }),
-      ])
-      setBills(billResult.items)
-      setPayments(paymentResult.items)
-      const uniqueIds = [...new Set([...billResult.items.map(b => b.patientId), ...paymentResult.items.map(p => p.patientId)])]
-      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
-      setPatientById(Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])))
+      await fetchDashboardData()
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [fetchDashboardData])
 
   useEffect(() => { load() }, [load])
 
@@ -69,7 +86,8 @@ export default function BillingDashboard() {
   return (
     <BillingLayout title={t('billing.title')}>
       <div className="flex flex-col gap-6">
-        <div className="flex justify-end">
+        <div className="flex justify-end items-center gap-2">
+          <RefreshButton onRefresh={fetchDashboardData} />
           <Button onClick={() => setCreateOpen(true)}>{t('billing.createInvoice')}</Button>
         </div>
 

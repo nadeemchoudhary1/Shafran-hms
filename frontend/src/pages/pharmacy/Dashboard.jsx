@@ -10,6 +10,7 @@ import * as pharmacyService from '../../api/pharmacyService.js'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { todayISO, formatDate } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 14E — real backend data only. `listPrescriptions` isn't scoped to
 // a single doctor/patient for the `pharmacist` role (any pharmacist may
@@ -18,6 +19,7 @@ import { todayISO, formatDate } from '../../utils/dates.js'
 // Inventory status (Normal/Low Stock/Near Expiry/Expired) is always the
 // backend's own `batch.stockStatus`, never recomputed here.
 export default function PharmacyDashboard() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -57,18 +59,18 @@ export default function PharmacyDashboard() {
 
   useEffect(() => { load() }, [load])
 
-  if (loading) return <Layout title="Pharmacy — Overview"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.pharmacyOverview')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Pharmacy — Overview">
+      <Layout title={t('pageTitles.pharmacyOverview')}>
         <p className="text-sm text-danger mb-3">{error}</p>
-        <Button variant="secondary" onClick={load}>Retry</Button>
+        <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
       </Layout>
     )
   }
 
   return (
-    <Layout title="Pharmacy — Overview">
+    <Layout title={t('pageTitles.pharmacyOverview')}>
       <div className="flex flex-col gap-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <StatCard label="Pending Prescriptions" value={pending.length} />

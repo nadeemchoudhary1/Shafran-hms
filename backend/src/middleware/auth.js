@@ -22,7 +22,7 @@ export const requireAuth = async (req, res, next) => {
   try {
     const token = extractBearerToken(req);
     if (!token) {
-      throw new ApiError(401, 'Authentication required');
+      throw new ApiError(401, 'Authentication required', undefined, undefined, 'AUTH_REQUIRED');
     }
 
     let payload;
@@ -30,20 +30,20 @@ export const requireAuth = async (req, res, next) => {
       payload = verifyAccessToken(token);
     } catch (err) {
       if (err instanceof jwt.TokenExpiredError) {
-        throw new ApiError(401, 'Session expired, please log in again');
+        throw new ApiError(401, 'Session expired, please log in again', undefined, undefined, 'SESSION_EXPIRED');
       }
-      throw new ApiError(401, 'Invalid authentication token');
+      throw new ApiError(401, 'Invalid authentication token', undefined, undefined, 'INVALID_AUTH_TOKEN');
     }
 
     const user = await User.findById(payload.sub);
     if (!user) {
-      throw new ApiError(401, 'Invalid authentication token');
+      throw new ApiError(401, 'Invalid authentication token', undefined, undefined, 'INVALID_AUTH_TOKEN');
     }
     if (!user.isActive) {
-      throw new ApiError(403, 'Account is disabled. Contact your administrator.');
+      throw new ApiError(403, 'Account is disabled. Contact your administrator.', undefined, undefined, 'ACCOUNT_DISABLED');
     }
     if (user.staffStatus === 'Suspended') {
-      throw new ApiError(403, 'Account is suspended. Contact your administrator.');
+      throw new ApiError(403, 'Account is suspended. Contact your administrator.', undefined, undefined, 'ACCOUNT_SUSPENDED');
     }
 
     const role = await Role.findOne({ key: user.role });

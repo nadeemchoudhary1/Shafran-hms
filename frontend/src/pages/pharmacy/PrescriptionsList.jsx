@@ -8,6 +8,7 @@ import { Button } from '../../components/FormField.jsx'
 import * as prescriptionService from '../../api/prescriptionService.js'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 14E — real backend data only (one bounded page, limit 100). No
 // backend "search by patient name" param exists on this endpoint, so
@@ -16,6 +17,7 @@ import { getErrorMessage } from '../../api/errors.js'
 // the endpoint returns a raw doctorId with no populate option, and
 // pharmacist holds no users.view to resolve it.
 export default function PharmacyPrescriptionsList() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(true)
@@ -50,14 +52,14 @@ export default function PharmacyPrescriptionsList() {
   }).sort((a, b) => new Date(b.prescribedAt) - new Date(a.prescribedAt))
 
   return (
-    <Layout title="Prescriptions">
+    <Layout title={t('pageTitles.prescriptions')}>
       <div className="flex flex-col gap-4">
         <SearchInput value={q} onChange={setQ} placeholder="Search by patient or MRN…" />
 
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={load}>Retry</Button>
+            <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading prescriptions…</div>

@@ -3,6 +3,8 @@ import { useActions } from '../demo/store/actions.js'
 import Badge from './Badge.jsx'
 import Timeline from './Timeline.jsx'
 import { formatDate, formatDateTime } from '../utils/dates.js'
+import { useTranslation } from '../i18n/I18nContext.jsx'
+import { translateGender, translateDepartment } from '../utils/enumLabels.js'
 
 // Shared, role-aware patient chart. Each caller passes which `sections` it is
 // permitted to see (see utils/permissions.js and blueprint §14/§23/§28/§34) —
@@ -10,6 +12,7 @@ import { formatDate, formatDateTime } from '../utils/dates.js'
 // so every role is always looking at the same underlying record.
 export default function PatientChart({ patient, sections = [], extra }) {
   const { state } = useActions()
+  const { t } = useTranslation()
   if (!patient) return null
 
   const doctor = state.doctors.find(d => d.id === patient.doctorId)
@@ -53,8 +56,8 @@ export default function PatientChart({ patient, sections = [], extra }) {
             {extra}
           </div>
           <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-3 mt-5 text-sm">
-            <Fact label="Age / Gender" value={`${patient.age} · ${patient.gender}`} />
-            <Fact label="Department" value={patient.department} />
+            <Fact label="Age / Gender" value={`${patient.age} · ${translateGender(t, patient.gender)}`} />
+            <Fact label="Department" value={translateDepartment(t, patient.department)} />
             <Fact label="Doctor" value={doctor?.name || '—'} />
             {show('overview') && <Fact label="Nationality" value={patient.nationality} />}
             {show('overview') && <Fact label="Language" value={patient.language} />}

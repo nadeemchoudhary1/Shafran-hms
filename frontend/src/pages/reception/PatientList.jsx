@@ -10,8 +10,10 @@ import { Button } from '../../components/FormField.jsx'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 export default function ReceptionPatientList() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [registerOpen, setRegisterOpen] = useState(false)
@@ -51,7 +53,7 @@ export default function ReceptionPatientList() {
   }
 
   return (
-    <Layout title="Patients">
+    <Layout title={t('pageTitles.patients')}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SearchInput value={q} onChange={v => { setQ(v); setPage(1) }} placeholder="Search by name, MRN or phone…" />
@@ -61,7 +63,7 @@ export default function ReceptionPatientList() {
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={() => setRefreshKey(k => k + 1)}>Retry</Button>
+            <Button variant="secondary" onClick={() => setRefreshKey(k => k + 1)}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading patients…</div>

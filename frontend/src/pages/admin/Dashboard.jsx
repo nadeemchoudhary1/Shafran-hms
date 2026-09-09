@@ -1,15 +1,17 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../../components/Layout.jsx'
 import StatCard from '../../components/StatCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useActions } from '../../demo/store/actions.js'
 import { inventoryStatus } from '../../demo/data/inventory.js'
 import { todayISO, timeAgo } from '../../utils/dates.js'
 import * as auditService from '../../api/auditService.js'
 import * as userService from '../../api/userService.js'
 import { getErrorMessage } from '../../api/errors.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 14J — only the "Recent System Activity" section below is now
 // backed by the real AuditLog API (bounded to the 8 most recent
@@ -17,6 +19,7 @@ import { getErrorMessage } from '../../api/errors.js'
 // this page remain demo-store-backed as before — out of scope for
 // this step, which is Audit Logs + Admin Activity only.
 export default function AdminDashboard() {
+  const { t } = useTranslation()
   const { state } = useActions()
   const navigate = useNavigate()
   const today = todayISO()
@@ -36,19 +39,27 @@ export default function AdminDashboard() {
   const [activityLoading, setActivityLoading] = useState(true)
   const [activityError, setActivityError] = useState(null)
 
+  // Exactly the one real-backend section on this page — Recent System
+  // Activity (AuditLog). Every StatCard and the Today's Appointments
+  // table are demo-store-backed (out of scope for this rollout — see the
+  // file-top comment), so Refresh only ever re-fetches this section.
+  const fetchActivity = useCallback(async () => {
+    const { items } = await auditService.listAuditLogs({ limit: 8 })
+    setRecentActivity(items)
+    const uniqueActorIds = [...new Set(items.map(a => a.actorUserId).filter(Boolean))]
+    if (uniqueActorIds.length) {
+      const actors = await Promise.all(uniqueActorIds.map(uid => userService.getUser(uid).catch(() => null)))
+      setActorById(prev => ({ ...prev, ...Object.fromEntries(uniqueActorIds.map((uid, i) => [uid, actors[i]])) }))
+    }
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     async function loadActivity() {
       setActivityLoading(true)
       setActivityError(null)
       try {
-        const { items } = await auditService.listAuditLogs({ limit: 8 })
-        if (cancelled) return
-        setRecentActivity(items)
-        const uniqueActorIds = [...new Set(items.map(a => a.actorUserId).filter(Boolean))]
-        const actors = await Promise.all(uniqueActorIds.map(uid => userService.getUser(uid).catch(() => null)))
-        if (cancelled) return
-        setActorById(Object.fromEntries(uniqueActorIds.map((uid, i) => [uid, actors[i]])))
+        await fetchActivity()
       } catch (err) {
         if (!cancelled) setActivityError(getErrorMessage(err))
       } finally {
@@ -57,10 +68,10 @@ export default function AdminDashboard() {
     }
     loadActivity()
     return () => { cancelled = true }
-  }, [])
+  }, [fetchActivity])
 
   return (
-    <Layout title="Hospital Overview">
+    <Layout title={t('pageTitles.hospitalOverview')}>
       <div className="flex flex-col gap-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <StatCard label="Total Patients" value={state.patients.length} />
@@ -77,9 +88,12 @@ export default function AdminDashboard() {
 
         <div className="grid lg:grid-cols-2 gap-5">
           <section>
-            <h2 className="font-display text-base font-semibold text-ink mb-3">Recent System Activity</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-base font-semibold text-ink">Recent System Activity</h2>
+              <RefreshButton onRefresh={fetchActivity} />
+            </div>
             <div className="bg-surface border border-borderc rounded-xl shadow-card divide-y divide-borderc">
-              {activityLoading && <p className="text-sm text-muted text-center py-6">Loading…</p>}
+              {activityLoading && <p className="text-sm text-muted text-center py-6">{t('common.loading')}</p>}
               {activityError && (
                 <div className="text-center py-6 px-4">
                   <p className="text-sm text-danger">{activityError}</p>

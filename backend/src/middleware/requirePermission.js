@@ -7,12 +7,12 @@ import { ApiError } from '../utils/ApiError.js';
  */
 export const requirePermission = (...permissionKeys) => (req, res, next) => {
   if (!req.user) {
-    return next(new ApiError(401, 'Authentication required'));
+    return next(new ApiError(401, 'Authentication required', undefined, undefined, 'AUTH_REQUIRED'));
   }
 
   const missing = permissionKeys.filter((key) => !req.user.permissions.includes(key));
   if (missing.length > 0) {
-    return next(new ApiError(403, 'You do not have permission to perform this action'));
+    return next(new ApiError(403, 'You do not have permission to perform this action', undefined, undefined, 'PERMISSION_DENIED'));
   }
 
   next();

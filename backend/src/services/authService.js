@@ -46,7 +46,7 @@ export const login = async ({ identifier, password }, ip) => {
   }).select('+passwordHash +failedLoginAttempts +lockUntil');
 
   if (!user) {
-    throw new ApiError(401, GENERIC_INVALID_CREDENTIALS);
+    throw new ApiError(401, GENERIC_INVALID_CREDENTIALS, undefined, undefined, 'INVALID_CREDENTIALS');
   }
 
   if (user.lockUntil && user.lockUntil > new Date()) {
@@ -58,14 +58,14 @@ export const login = async ({ identifier, password }, ip) => {
       success: false,
       failureReason: 'Account locked',
     });
-    throw new ApiError(429, 'Too many failed login attempts. Please try again later.');
+    throw new ApiError(429, 'Too many failed login attempts. Please try again later.', undefined, undefined, 'ACCOUNT_LOCKED');
   }
 
   if (!user.isActive) {
-    throw new ApiError(403, 'Account is disabled. Contact your administrator.');
+    throw new ApiError(403, 'Account is disabled. Contact your administrator.', undefined, undefined, 'ACCOUNT_DISABLED');
   }
   if (user.staffStatus === 'Suspended') {
-    throw new ApiError(403, 'Account is suspended. Contact your administrator.');
+    throw new ApiError(403, 'Account is suspended. Contact your administrator.', undefined, undefined, 'ACCOUNT_SUSPENDED');
   }
 
   const passwordMatches = await comparePassword(password, user.passwordHash);
@@ -84,7 +84,7 @@ export const login = async ({ identifier, password }, ip) => {
       success: false,
       failureReason: 'Incorrect password',
     });
-    throw new ApiError(401, GENERIC_INVALID_CREDENTIALS);
+    throw new ApiError(401, GENERIC_INVALID_CREDENTIALS, undefined, undefined, 'INVALID_CREDENTIALS');
   }
 
   user.failedLoginAttempts = 0;
@@ -107,21 +107,21 @@ export const login = async ({ identifier, password }, ip) => {
 
 export const refresh = async (rawToken, ip) => {
   if (!rawToken) {
-    throw new ApiError(401, 'Refresh token required');
+    throw new ApiError(401, 'Refresh token required', undefined, undefined, 'REFRESH_TOKEN_REQUIRED');
   }
 
   const tokenHash = hashRefreshToken(rawToken);
   const stored = await RefreshToken.findOne({ tokenHash });
 
   if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
-    throw new ApiError(401, 'Invalid or expired refresh token');
+    throw new ApiError(401, 'Invalid or expired refresh token', undefined, undefined, 'REFRESH_TOKEN_INVALID');
   }
 
   const user = await User.findById(stored.userId);
   if (!user || !user.isActive || user.staffStatus === 'Suspended') {
     stored.revokedAt = new Date();
     await stored.save();
-    throw new ApiError(401, 'Invalid or expired refresh token');
+    throw new ApiError(401, 'Invalid or expired refresh token', undefined, undefined, 'REFRESH_TOKEN_INVALID');
   }
 
   // Rotate: revoke the presented token, issue a fresh pair.
@@ -156,7 +156,7 @@ export const revokeAllUserTokens = async (userId) => {
 export const getCurrentUser = async (userId) => {
   const user = await User.findById(userId);
   if (!user) {
-    throw new ApiError(401, 'Invalid authentication token');
+    throw new ApiError(401, 'Invalid authentication token', undefined, undefined, 'INVALID_AUTH_TOKEN');
   }
   return sanitizeUser(user);
 };

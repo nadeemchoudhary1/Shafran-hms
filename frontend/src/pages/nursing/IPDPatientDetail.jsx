@@ -83,7 +83,7 @@ export default function IPDPatientDetail() {
     )
   }
   if (!admission || !patient) {
-    return <Layout title="Admission not found"><p className="text-sm text-muted">Admission record not found.</p></Layout>
+    return <Layout title={t('pageTitles.admissionNotFound')}><p className="text-sm text-muted">Admission record not found.</p></Layout>
   }
 
   function bedLabel(b) {
@@ -107,7 +107,7 @@ export default function IPDPatientDetail() {
     setBusy(true)
     try {
       await nursingService.recordVitals(admissionId, payload)
-      push('Vitals recorded.', 'success')
+      push(t('ipd.vitalsRecorded'), 'success')
       setVitalsForm(EMPTY_VITALS)
       await load()
     } catch (err) {
@@ -123,7 +123,7 @@ export default function IPDPatientDetail() {
     setBusy(true)
     try {
       await nursingService.createNursingNote(admissionId, { content: note.trim() })
-      push('Nursing note added.', 'success')
+      push(t('ipd.nursingNoteAdded'), 'success')
       setNote('')
       await load()
     } catch (err) {
@@ -142,7 +142,7 @@ export default function IPDPatientDetail() {
         dischargeReason: dischargeForm.dischargeReason.trim(),
         dischargeSummary: dischargeForm.dischargeSummary.trim() || undefined,
       })
-      push('Patient discharged.', 'success')
+      push(t('ipd.patientDischarged'), 'success')
       setDischargeOpen(false)
       await load()
     } catch (err) {
@@ -157,7 +157,7 @@ export default function IPDPatientDetail() {
     setBusy(true)
     try {
       await ipdService.transferAdmission(admissionId, transferBed)
-      push('Patient transferred to new bed.', 'success')
+      push(t('ipd.patientTransferred'), 'success')
       setTransferBed('')
       await load()
     } catch (err) {

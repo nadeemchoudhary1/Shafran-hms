@@ -8,8 +8,11 @@ import * as patientService from '../../api/patientService.js'
 import * as appointmentService from '../../api/appointmentService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
+import { translateGender } from '../../utils/enumLabels.js'
 
 export default function ReceptionPatientProfile() {
+  const { t } = useTranslation()
   const { id } = useParams()
   const navigate = useNavigate()
   const [apptOpen, setApptOpen] = useState(false)
@@ -38,22 +41,22 @@ export default function ReceptionPatientProfile() {
   }, [id, refreshKey])
 
   if (loading) {
-    return <Layout title="Patient"><div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading patient…</div></Layout>
+    return <Layout title={t('pageTitles.patient')}><div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading patient…</div></Layout>
   }
 
   if (error) {
     return (
-      <Layout title="Patient">
+      <Layout title={t('pageTitles.patient')}>
         <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
           <span>{error}</span>
-          <Button variant="secondary" onClick={() => setRefreshKey(k => k + 1)}>Retry</Button>
+          <Button variant="secondary" onClick={() => setRefreshKey(k => k + 1)}>{t('common.retry')}</Button>
         </div>
       </Layout>
     )
   }
 
   if (!patient) {
-    return <Layout title="Patient not found"><p className="text-sm text-muted">No patient found for id {id}.</p></Layout>
+    return <Layout title={t('pageTitles.patientNotFound')}><p className="text-sm text-muted">No patient found for id {id}.</p></Layout>
   }
 
   return (
@@ -73,7 +76,7 @@ export default function ReceptionPatientProfile() {
             <Button onClick={() => setApptOpen(true)}>+ Create Appointment</Button>
           </div>
           <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-3 mt-5 text-sm">
-            <Fact label="Gender" value={patient.gender} />
+            <Fact label="Gender" value={translateGender(t, patient.gender)} />
             <Fact label="Department" value={patient.departmentCode} />
             <Fact label="Nationality" value={patient.nationality} />
             <Fact label="Language" value={patient.preferredLanguage} />

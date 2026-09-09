@@ -64,7 +64,7 @@ export default function HospitalInventoryMovementModal({ open, onClose, item, on
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (action === 'RETIRE' && !window.confirm('Retire this quantity? Retirement is a permanent historical state and cannot be undone.')) return
+    if (action === 'RETIRE' && !window.confirm(t('inventory.confirmRetire'))) return
     setSaving(true)
     setError(null)
     try {

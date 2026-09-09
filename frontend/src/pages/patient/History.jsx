@@ -5,6 +5,7 @@ import Badge from '../../components/Badge.jsx'
 import VisitList from '../../components/VisitList.jsx'
 import Modal from '../../components/Modal.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
 import * as patientService from '../../api/patientService.js'
 import * as labService from '../../api/labService.js'
@@ -39,14 +40,16 @@ export default function PatientHistory() {
     try {
       const profile = await patientService.getMyProfile()
       if (!profile) { setHistory([]); return }
-      const [clinicalHistory, labOrders, prescriptions] = await Promise.all([
+      const [historyResult, labResult, presResult] = await Promise.allSettled([
         patientService.getPatientClinicalHistory(profile._id),
         labService.listMyLabOrders(),
         prescriptionService.listMyPrescriptions(),
       ])
-      setHistory(clinicalHistory)
-      setLabTestCount((labOrders.items || []).reduce((sum, o) => sum + (o.tests?.length || 0), 0))
-      setPrescriptionCount((prescriptions.items || []).length)
+      if (historyResult.status === 'fulfilled') setHistory(historyResult.value)
+      if (labResult.status === 'fulfilled') setLabTestCount((labResult.value.items || []).reduce((sum, o) => sum + (o.tests?.length || 0), 0))
+      if (presResult.status === 'fulfilled') setPrescriptionCount((presResult.value.items || []).length)
+      const failed = [historyResult, labResult, presResult].find(r => r.status === 'rejected')
+      if (failed) throw failed.reason
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -56,10 +59,10 @@ export default function PatientHistory() {
 
   useEffect(() => { load() }, [load])
 
-  if (loading) return <Layout title="Visit History"><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.visitHistory')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Visit History">
+      <Layout title={t('pageTitles.visitHistory')}>
         <p className="text-sm text-danger mb-3">{error}</p>
         <Button variant="secondary" onClick={load}>{t('portal.retry')}</Button>
       </Layout>
@@ -87,8 +90,9 @@ export default function PatientHistory() {
   const latestTreatmentResponse = visits.find(v => v.treatmentResponse)?.treatmentResponse || null
 
   return (
-    <Layout title="Visit History">
+    <Layout title={t('pageTitles.visitHistory')}>
       <div className="flex flex-col gap-5">
+        <div className="flex justify-end"><RefreshButton onRefresh={load} /></div>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           <StatCard label="Total Visits" value={visits.length} />
           <StatCard label="First Visit" value={firstVisit ? formatDate(firstVisit.date) : '—'} />

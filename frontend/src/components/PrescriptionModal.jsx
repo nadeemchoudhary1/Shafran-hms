@@ -5,6 +5,7 @@ import { getErrorMessage } from '../api/errors.js'
 import { useToast } from './Toast.jsx'
 import Modal from './Modal.jsx'
 import { Field, Input, Select, Button } from './FormField.jsx'
+import { useTranslation } from '../i18n/I18nContext.jsx'
 
 const EMPTY_LINE = () => ({ medicineId: '', dose: '', frequency: '2 times daily', duration: '5 days', quantity: 10, instructions: '' })
 
@@ -16,6 +17,7 @@ const EMPTY_LINE = () => ({ medicineId: '', dose: '', frequency: '2 times daily'
 // Draft" and "Create & Finalize" below cover both, matching
 // ConsultationModal's pattern from Step 14C.
 export default function PrescriptionModal({ open, onClose, patientName, visitId, consultationId, onCreated }) {
+  const { t } = useTranslation()
   const { push } = useToast()
   const [catalog, setCatalog] = useState(null)
   const [lines, setLines] = useState([EMPTY_LINE()])
@@ -88,7 +90,7 @@ export default function PrescriptionModal({ open, onClose, patientName, visitId,
             <div key={i} className="border border-borderc rounded-lg p-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-semibold text-muted uppercase tracking-wide">Medicine {i + 1}</span>
-                {lines.length > 1 && <button type="button" onClick={() => removeLine(i)} className="text-xs text-danger hover:underline">Remove</button>}
+                {lines.length > 1 && <button type="button" onClick={() => removeLine(i)} className="text-xs text-danger hover:underline">{t('common.remove')}</button>}
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
                 <Field label="Medicine" required>
@@ -118,7 +120,7 @@ export default function PrescriptionModal({ open, onClose, patientName, visitId,
         </div>
         <button type="button" onClick={addLine} disabled={!catalog?.length} className="text-sm text-brand-dark font-medium self-start hover:underline disabled:opacity-50">+ Add another medicine</button>
         <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="button" variant="secondary" disabled={saving || !visitId || !consultationId || !catalog?.length} onClick={() => handleSubmit(false)}>Save Draft</Button>
           <Button type="submit" disabled={saving || !visitId || !consultationId || !catalog?.length}>Create &amp; Finalize</Button>
         </div>

@@ -43,12 +43,12 @@ export default function DoctorRadiology() {
 
   const rows = [...requests].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
 
-  if (loading) return <Layout title={t('nav.radiology')}><p className="text-sm text-muted">Loading…</p></Layout>
+  if (loading) return <Layout title={t('nav.radiology')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
       <Layout title={t('nav.radiology')}>
         <p className="text-sm text-danger mb-3">{error}</p>
-        <Button variant="secondary" onClick={load}>Retry</Button>
+        <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
       </Layout>
     )
   }

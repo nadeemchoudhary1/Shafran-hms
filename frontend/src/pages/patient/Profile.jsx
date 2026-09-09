@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react'
 import Layout from '../../components/Layout.jsx'
 import Badge from '../../components/Badge.jsx'
 import { Field, Input, Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
+import { translateGender } from '../../utils/enumLabels.js'
 import { useToast } from '../../components/Toast.jsx'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
@@ -66,33 +68,38 @@ export default function PatientProfile() {
     }
   }
 
-  if (loading) return <Layout title="My Profile"><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.myProfile')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="My Profile">
+      <Layout title={t('pageTitles.myProfile')}>
         <p className="text-sm text-danger mb-3">{error}</p>
         <Button variant="secondary" onClick={load}>{t('portal.retry')}</Button>
       </Layout>
     )
   }
-  if (!patient) return <Layout title="My Profile"><p className="text-sm text-muted">{t('portal.noRecordLinked')}</p></Layout>
+  if (!patient) return <Layout title={t('pageTitles.myProfile')}><p className="text-sm text-muted">{t('portal.noRecordLinked')}</p></Layout>
 
   return (
-    <Layout title="My Profile">
+    <Layout title={t('pageTitles.myProfile')}>
       <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card max-w-2xl">
         <div className="flex items-center justify-between mb-5">
           <div>
             <h2 className="font-display text-xl font-semibold text-ink">{patient.name}</h2>
             <p className="text-sm text-muted font-mono">MRN {patient.mrn}</p>
           </div>
-          <Badge status={patient.status} />
+          <div className="flex items-center gap-2">
+            {/* Only shown outside edit mode — never lets a refresh
+                silently overwrite an in-progress, unsaved edit. */}
+            {!editing && <RefreshButton onRefresh={load} />}
+            <Badge status={patient.status} />
+          </div>
         </div>
 
         {!editing ? (
           <>
             <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-4 text-sm">
               <Fact label="Date of Birth" value={formatDate(patient.dob)} />
-              <Fact label="Age / Gender" value={`${patient.age ?? '—'} · ${patient.gender}`} />
+              <Fact label="Age / Gender" value={`${patient.age ?? '—'} · ${translateGender(t, patient.gender)}`} />
               <Fact label="Phone" value={patient.phone} mono />
               <Fact label="WhatsApp" value={patient.whatsapp} mono />
               <Fact label="Email" value={patient.email} />

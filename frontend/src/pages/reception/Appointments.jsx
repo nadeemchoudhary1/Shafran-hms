@@ -10,10 +10,12 @@ import { Button, Select, Input } from '../../components/FormField.jsx'
 import * as appointmentService from '../../api/appointmentService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 const CLOSED_STATUSES = ['Completed', 'Cancelled', 'No-show']
 
 export default function ReceptionAppointments() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [date, setDate] = useState('')
   const [doctorId, setDoctorId] = useState('')
@@ -49,7 +51,7 @@ export default function ReceptionAppointments() {
   }
 
   return (
-    <Layout title="Appointments">
+    <Layout title={t('pageTitles.appointments')}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap gap-2">
@@ -68,7 +70,7 @@ export default function ReceptionAppointments() {
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={() => setRefreshKey(k => k + 1)}>Retry</Button>
+            <Button variant="secondary" onClick={() => setRefreshKey(k => k + 1)}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading appointments…</div>

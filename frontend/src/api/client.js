@@ -7,8 +7,9 @@
 // the same way.
 
 import { ApiError, NetworkError, TimeoutError } from './errors.js'
-
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api').replace(/\/$/, '')
+import { translate } from '../i18n/I18nContext.jsx'
+//http://localhost:5000
+const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://shafran-hms.onrender.com/api').replace(/\/$/, '')
 const DEFAULT_TIMEOUT_MS = 20000
 
 // In-memory only — the access token is deliberately never written to
@@ -49,7 +50,7 @@ export const refreshSession = () => {
       const res = await fetch(`${BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' })
       const payload = await res.json().catch(() => null)
       if (!res.ok) {
-        throw new ApiError({ status: res.status, message: payload?.message || 'Session refresh failed' })
+        throw new ApiError({ status: res.status, message: payload?.message || 'Session refresh failed', errorCode: payload?.errorCode, params: payload?.params })
       }
       setAccessToken(payload.data.accessToken)
       return payload.data
@@ -133,26 +134,24 @@ export async function apiRequest(path, options = {}) {
       message: payload?.message || defaultMessageForStatus(res.status),
       errors: payload?.errors,
       data: payload?.data,
+      // Backend always attaches a stable errorCode (specific, or a
+      // generic 'HTTP_<status>' fallback — see errorHandler.js). getErrorMessage()
+      // in errors.js prefers this (translated) over the raw `message` above.
+      errorCode: payload?.errorCode || `HTTP_${res.status}`,
+      params: payload?.params,
     })
   }
 
   return payload
 }
 
+// Only reached when the backend response body couldn't be parsed at all
+// (e.g. a non-JSON 5xx from an intermediary) — the errorCode path above
+// covers every normal error response. Localized the same way as
+// errors.HTTP_* — see getErrorMessage() in errors.js.
 const defaultMessageForStatus = (status) => {
-  switch (status) {
-    case 400: return 'This request could not be processed. Please check the details and try again.'
-    case 401: return 'Your session has expired. Please log in again.'
-    case 403: return 'You do not have permission to perform this action.'
-    case 404: return 'The requested item could not be found.'
-    case 409: return 'This action conflicts with the current state of the record.'
-    case 422: return 'Some of the information provided is invalid.'
-    case 429: return 'Too many requests. Please wait a moment and try again.'
-    case 500:
-    case 502:
-    case 503:
-    default: return 'Something went wrong on our end. Please try again shortly.'
-  }
+  const key = `errors.HTTP_${status}`
+  return translate(key) || translate('errors.HTTP_500') || 'Something went wrong on our end. Please try again shortly.'
 }
 
 export const api = {

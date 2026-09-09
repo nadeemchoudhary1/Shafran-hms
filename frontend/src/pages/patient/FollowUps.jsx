@@ -3,6 +3,7 @@ import Layout from '../../components/Layout.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
 import Badge from '../../components/Badge.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
@@ -55,6 +56,7 @@ export default function PatientFollowUps() {
 
   return (
     <Layout title={t('nav.followUps')}>
+      <div className="flex justify-end mb-4"><RefreshButton onRefresh={load} /></div>
       {followUps.length === 0 ? (
         <EmptyState title={t('portal.noFollowUps')} />
       ) : (

@@ -3,6 +3,7 @@ import Layout from '../../components/Layout.jsx'
 import Badge from '../../components/Badge.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
 import * as prescriptionService from '../../api/prescriptionService.js'
 import * as pharmacyService from '../../api/pharmacyService.js'
@@ -32,12 +33,14 @@ export default function PatientPrescriptions() {
     setLoading(true)
     setError(null)
     try {
-      const [rxResult, issueResult] = await Promise.all([
+      const [rxResult, issueResult] = await Promise.allSettled([
         prescriptionService.listMyPrescriptions(),
         pharmacyService.listMedicineIssues({ limit: 50 }),
       ])
-      setPrescriptions(rxResult.items)
-      setIssues(issueResult.items)
+      if (rxResult.status === 'fulfilled') setPrescriptions(rxResult.value.items)
+      if (issueResult.status === 'fulfilled') setIssues(issueResult.value.items)
+      const failed = [rxResult, issueResult].find(r => r.status === 'rejected')
+      if (failed) throw failed.reason
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -47,10 +50,10 @@ export default function PatientPrescriptions() {
 
   useEffect(() => { load() }, [load])
 
-  if (loading) return <Layout title="Prescriptions"><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.prescriptions')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Prescriptions">
+      <Layout title={t('pageTitles.prescriptions')}>
         <p className="text-sm text-danger mb-3">{error}</p>
         <Button variant="secondary" onClick={load}>{t('portal.retry')}</Button>
       </Layout>
@@ -58,7 +61,8 @@ export default function PatientPrescriptions() {
   }
 
   return (
-    <Layout title="Prescriptions">
+    <Layout title={t('pageTitles.prescriptions')}>
+      <div className="flex justify-end mb-4"><RefreshButton onRefresh={load} /></div>
       {prescriptions.length === 0 ? (
         <EmptyState title={t('portal.noPrescriptions')} />
       ) : (

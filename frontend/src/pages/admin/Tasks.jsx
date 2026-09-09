@@ -9,6 +9,7 @@ import * as userService from '../../api/userService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { useToast } from '../../components/Toast.jsx'
 import { formatDate, todayISO } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
 
@@ -20,6 +21,7 @@ const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
 // endpoint as first-time assignment — the backend itself distinguishes
 // ASSIGN vs REASSIGN and notifies accordingly.
 export default function AdminTasks() {
+  const { t } = useTranslation()
   const { push } = useToast()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -124,12 +126,12 @@ export default function AdminTasks() {
     }
   }
 
-  if (loading) return <Layout title="Staff Tasks"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.staffTasks')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Staff Tasks">
+      <Layout title={t('pageTitles.staffTasks')}>
         <p className="text-sm text-danger mb-3">{error}</p>
-        <Button variant="secondary" onClick={load}>Retry</Button>
+        <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
       </Layout>
     )
   }
@@ -137,7 +139,7 @@ export default function AdminTasks() {
   const rows = [...tasks].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
 
   return (
-    <Layout title="Staff Tasks">
+    <Layout title={t('pageTitles.staffTasks')}>
       <div className="flex flex-col gap-4">
         <div className="flex justify-end gap-2">
           <Button variant="secondary" disabled={busyId === 'due-check'} onClick={handleDueCheck}>Check Due/Overdue</Button>
@@ -156,8 +158,8 @@ export default function AdminTasks() {
                       <option value="">Select…</option>
                       {assignees?.map(u => <option key={u._id} value={u._id}>{u.name}</option>)}
                     </Select>
-                    <Button variant="secondary" className="!px-2 !py-1 text-xs" disabled={!reassignTo || busyId === r._id} onClick={() => handleReassign(r)}>Save</Button>
-                    <button className="text-xs text-muted hover:underline" onClick={() => setReassigningId(null)}>Cancel</button>
+                    <Button variant="secondary" className="!px-2 !py-1 text-xs" disabled={!reassignTo || busyId === r._id} onClick={() => handleReassign(r)}>{t('common.save')}</Button>
+                    <button className="text-xs text-muted hover:underline" onClick={() => setReassigningId(null)}>{t('common.cancel')}</button>
                   </div>
                 ) : (
                   <button className="text-left hover:underline" onClick={e => { e.stopPropagation(); setReassigningId(r._id); setReassignTo(r.assignedTo || '') }}>
@@ -177,7 +179,7 @@ export default function AdminTasks() {
                   onClick={e => { e.stopPropagation(); handleCancel(r) }}
                   disabled={busyId === r._id}
                   className="text-xs text-danger hover:underline"
-                >Cancel</button>
+                >{t('common.cancel')}</button>
               ),
             },
           ]}
@@ -193,7 +195,7 @@ export default function AdminTasks() {
             <Field label="Assign To">
               <Select value={form.assignedTo} onChange={e => set('assignedTo', e.target.value)}>
                 <option value="">Unassigned</option>
-                {assignees?.map(u => <option key={u._id} value={u._id}>{u.name} ({u.role})</option>)}
+                {assignees?.map(u => <option key={u._id} value={u._id}>{u.name} ({t(`roles.${u.role}`)})</option>)}
               </Select>
             </Field>
             <Field label="Priority">
@@ -205,7 +207,7 @@ export default function AdminTasks() {
             <Field label="Due Date"><Input type="date" value={form.dueDate} onChange={e => set('dueDate', e.target.value)} /></Field>
           </div>
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="secondary" disabled={saving} onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button type="button" variant="secondary" disabled={saving} onClick={() => setCreateOpen(false)}>{t('common.cancel')}</Button>
             <Button type="submit" disabled={saving}>Create Task</Button>
           </div>
         </form>

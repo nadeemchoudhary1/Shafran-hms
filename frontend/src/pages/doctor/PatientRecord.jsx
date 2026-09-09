@@ -10,6 +10,7 @@ import PrescriptionModal from '../../components/PrescriptionModal.jsx'
 import RadiologyRequestModal from '../../components/RadiologyRequestModal.jsx'
 import { Button } from '../../components/FormField.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
+import { translateGender } from '../../utils/enumLabels.js'
 import * as patientService from '../../api/patientService.js'
 import * as appointmentService from '../../api/appointmentService.js'
 import * as labService from '../../api/labService.js'
@@ -109,16 +110,16 @@ export default function DoctorPatientRecord() {
 
   useEffect(() => { load() }, [load])
 
-  if (loading) return <Layout title="Patient Record"><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.patientRecord')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Patient Record">
+      <Layout title={t('pageTitles.patientRecord')}>
         <p className="text-sm text-danger mb-3">{error}</p>
         <Button variant="secondary" onClick={load}>{t('portal.retry')}</Button>
       </Layout>
     )
   }
-  if (!patient) return <Layout title="Patient not found"><p className="text-sm text-muted">No patient found for id {id}.</p></Layout>
+  if (!patient) return <Layout title={t('pageTitles.patientNotFound')}><p className="text-sm text-muted">No patient found for id {id}.</p></Layout>
 
   const visitId = appointment?.visitId || null
   const currentEntry = visitId ? history.find(h => String(h.visit._id) === String(visitId)) : null
@@ -196,7 +197,7 @@ export default function DoctorPatientRecord() {
           </div>
         </div>
         <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-3 mt-5 text-sm">
-          <Fact label="Age / Gender" value={`${patient.age ?? '—'} · ${patient.gender}`} />
+          <Fact label="Age / Gender" value={`${patient.age ?? '—'} · ${translateGender(t, patient.gender)}`} />
           <Fact label="Department" value={patient.departmentCode} />
           <Fact label="Date of Birth" value={formatDate(patient.dob)} />
           <Fact label="Phone" value={patient.phone} mono />

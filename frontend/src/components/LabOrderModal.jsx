@@ -4,6 +4,7 @@ import { getErrorMessage } from '../api/errors.js'
 import { useToast } from './Toast.jsx'
 import Modal from './Modal.jsx'
 import { Field, Input, Select, Textarea, Button } from './FormField.jsx'
+import { useTranslation } from '../i18n/I18nContext.jsx'
 
 const FALLBACK_TESTS = ['CBC', 'Blood Glucose', 'Liver Function Test', 'Kidney Function Test', 'Lipid Profile', 'Urinalysis', 'Thyroid Panel', 'STAT Electrolytes']
 
@@ -12,6 +13,7 @@ const FALLBACK_TESTS = ['CBC', 'Blood Glucose', 'Liver Function Test', 'Kidney F
 // catalog is empty (nothing seeded yet), it falls back to a free-text
 // input rather than a hardcoded list pretending to be real data.
 export default function LabOrderModal({ open, onClose, patientName, visitId, consultationId, onCreated }) {
+  const { t } = useTranslation()
   const { push } = useToast()
   const [catalog, setCatalog] = useState(null)
   const [form, setForm] = useState({ test: '', customTest: '', priority: 'Routine', notes: '' })
@@ -80,12 +82,12 @@ export default function LabOrderModal({ open, onClose, patientName, visitId, con
         </Field>
         <Field label="Priority" required>
           <Select value={form.priority} onChange={e => set('priority', e.target.value)}>
-            <option>Routine</option><option>Urgent</option><option>STAT</option>
+            <option value="Routine">{t('priority.Routine')}</option><option value="Urgent">{t('priority.Urgent')}</option><option value="STAT">{t('priority.STAT')}</option>
           </Select>
         </Field>
         <Field label="Notes"><Textarea rows={2} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Any additional instructions for the lab…" /></Field>
         <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={saving || !visitId}>Create Lab Order</Button>
         </div>
       </form>

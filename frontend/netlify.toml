@@ -2,6 +2,22 @@
   command = "npm run build"
   publish = "dist"
 
+# Reverse-proxy the API through the Netlify domain so the browser sees it
+# as same-origin. This makes the httpOnly refresh cookie an ordinary
+# first-party cookie instead of a cross-site one — avoiding SameSite=None
+# cross-site cookie blocking under Safari ITP / Firefox ETP strict /
+# future third-party-cookie deprecation, with no security trade-off (the
+# cookie is still httpOnly + Secure, backend validation is unchanged).
+# Requires VITE_API_BASE_URL on Netlify to be the relative "/api" (not
+# the absolute Render URL) so requests actually hit this rule.
+# Must come before the SPA fallback below — redirects are matched in
+# order and the first match wins.
+[[redirects]]
+  from = "/api/*"
+  to = "https://shafran-hms.onrender.com/api/:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

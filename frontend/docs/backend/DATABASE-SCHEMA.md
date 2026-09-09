@@ -211,7 +211,7 @@ not a replacement.
 
 | Field | Type | Notes |
 |---|---|---|
-| patientId, doctorId, visitId, consultationId | refs | `consultationId` optional (a STAT order can be placed without one, per `DEMO_FORWARD_NEW_STAT_LAB_ORDER`) |
+| patientId, doctorId, visitId, consultationId | refs | `consultationId` optional (a STAT order can be placed without one) |
 | test | String | |
 | priority | String enum | `Routine, Urgent, STAT` |
 | notes | String | |

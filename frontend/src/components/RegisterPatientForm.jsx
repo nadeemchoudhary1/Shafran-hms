@@ -5,11 +5,14 @@ import { getErrorMessage } from '../api/errors.js'
 import { omitEmpty } from '../utils/object.js'
 import { useToast } from './Toast.jsx'
 import { Field, Input, Select, Button } from './FormField.jsx'
+import { useTranslation } from '../i18n/I18nContext.jsx'
+import { translateDepartment } from '../utils/enumLabels.js'
 
 const DEPARTMENTS = ['Oncology', 'Cardiology', 'General Medicine', 'Pediatrics']
 
 export default function RegisterPatientForm({ onDone, onUseExisting, prefill }) {
   const { push } = useToast()
+  const { t } = useTranslation()
   const [form, setForm] = useState({
     name: '', dob: '', gender: 'Male', phone: '', whatsapp: '', email: '',
     nationality: '', preferredLanguage: '', address: '', emergencyContact: '',
@@ -80,7 +83,7 @@ export default function RegisterPatientForm({ onDone, onUseExisting, prefill }) 
         <Field label="Date of Birth" required hint={fieldErrors.dob}><Input type="date" required value={form.dob} onChange={e => set('dob', e.target.value)} /></Field>
         <Field label="Gender" required>
           <Select value={form.gender} onChange={e => set('gender', e.target.value)}>
-            <option>Male</option><option>Female</option><option>Other</option>
+            <option value="Male">{t('gender.Male')}</option><option value="Female">{t('gender.Female')}</option><option value="Other">{t('gender.Other')}</option>
           </Select>
         </Field>
         <Field label="Phone" required hint={fieldErrors.phone}><Input required value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+992 ..." /></Field>
@@ -92,7 +95,7 @@ export default function RegisterPatientForm({ onDone, onUseExisting, prefill }) 
         <Field label="Referred By"><Input value={form.referredBy} onChange={e => set('referredBy', e.target.value)} placeholder="Self, clinic, doctor…" /></Field>
         <Field label="Department" required>
           <Select value={form.departmentCode} onChange={e => set('departmentCode', e.target.value)}>
-            {DEPARTMENTS.map(d => <option key={d}>{d}</option>)}
+            {DEPARTMENTS.map(d => <option key={d} value={d}>{translateDepartment(t, d)}</option>)}
           </Select>
         </Field>
         <Field label="Assign Doctor">

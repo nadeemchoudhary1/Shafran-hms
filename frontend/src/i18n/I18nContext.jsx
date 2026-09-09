@@ -25,6 +25,20 @@ function interpolate(str, vars) {
 
 const I18nContext = createContext(null)
 
+// Module-level mirror of the current language, kept in sync by
+// I18nProvider below. Lets plain (non-component, non-hook) code — the
+// centralized API error handling in api/client.js and api/errors.js —
+// translate backend errorCode values into the user's current language
+// without every call site having to thread `t` through. React components
+// should still use the `useTranslation()` hook/`t` below for everything
+// else; this accessor exists specifically for that one cross-cutting case.
+let currentLang = 'en'
+export function translate(key, vars) {
+  const value = resolve(DICTS[currentLang], key) ?? resolve(DICTS.en, key)
+  if (value === undefined) return undefined
+  return interpolate(value, vars)
+}
+
 export function I18nProvider({ children }) {
   const [lang, setLangState] = useState(() => {
     try {
@@ -37,6 +51,7 @@ export function I18nProvider({ children }) {
   useEffect(() => {
     try { localStorage.setItem(LANG_KEY, lang) } catch { /* storage unavailable */ }
     document.documentElement.lang = lang
+    currentLang = lang
   }, [lang])
 
   function setLang(code) {

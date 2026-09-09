@@ -9,6 +9,7 @@ import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { useToast } from '../../components/Toast.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
+import { translateGender, translatePriority } from '../../utils/enumLabels.js'
 import { formatDate, formatDateTime, todayISO } from '../../utils/dates.js'
 
 const STAGES = ['Requested', 'Scheduled', 'Imaging Complete', 'Report Entered', 'File Uploaded', 'Completed']
@@ -73,7 +74,7 @@ export default function RadiologyRequestDetail() {
     )
   }
   if (!request || !patient) {
-    return <Layout title="Request not found"><p className="text-sm text-muted">Radiology request not found.</p></Layout>
+    return <Layout title={t('pageTitles.requestNotFound')}><p className="text-sm text-muted">Radiology request not found.</p></Layout>
   }
 
   async function runAction(fn) {
@@ -93,14 +94,14 @@ export default function RadiologyRequestDetail() {
     if (!scheduledAt) return
     runAction(async () => {
       await radiologyService.scheduleRadiologyRequest(request._id, new Date(scheduledAt).toISOString())
-      push('Request scheduled.', 'success')
+      push(t('radiology.requestScheduled'), 'success')
     })
   }
 
   function handleCompleteImaging() {
     runAction(async () => {
       await radiologyService.completeImaging(request._id)
-      push('Imaging marked complete.', 'success')
+      push(t('radiology.imagingComplete'), 'success')
     })
   }
 
@@ -108,7 +109,7 @@ export default function RadiologyRequestDetail() {
     e.preventDefault()
     runAction(async () => {
       await radiologyService.enterRadiologyReport(request._id, reportForm)
-      push('Report draft saved.', 'success')
+      push(t('radiology.reportDraftSaved'), 'success')
     })
   }
 
@@ -116,7 +117,7 @@ export default function RadiologyRequestDetail() {
     setUploading(true)
     try {
       await radiologyService.uploadRadiologyFile(request._id, file)
-      push(`${file.name} uploaded.`, 'success')
+      push(t('radiology.fileUploaded', { name: file.name }), 'success')
       await load()
     } catch (err) {
       push(getErrorMessage(err), 'error')
@@ -135,18 +136,18 @@ export default function RadiologyRequestDetail() {
   }
 
   function handleVerify() {
-    if (!window.confirm('Verify this report? Once verified it becomes visible to the doctor and patient and can only be changed via a correction.')) return
+    if (!window.confirm(t('radiology.confirmVerifyReport'))) return
     runAction(async () => {
       await radiologyService.verifyRadiologyReport(request._id)
-      push(t('radiology.verifyReport') + ' — now visible to Doctor and Patient.', 'success')
+      push(t('radiology.reportVerified'), 'success')
     })
   }
 
   function handleCancel() {
-    if (!window.confirm('Cancel this radiology request?')) return
+    if (!window.confirm(t('radiology.confirmCancelRequest'))) return
     runAction(async () => {
       await radiologyService.updateRadiologyRequestStatus(request._id, 'Cancelled')
-      push('Request cancelled.', 'success')
+      push(t('radiology.requestCancelled'), 'success')
     })
   }
 
@@ -166,7 +167,7 @@ export default function RadiologyRequestDetail() {
             <dl className="flex flex-col gap-2.5 text-sm">
               <Row label={t('common.name')} value={patient.name} />
               <Row label={t('common.mrn')} value={patient.mrn} mono />
-              <Row label="Age / Gender" value={`${patient.age ?? '—'} · ${patient.gender}`} />
+              <Row label="Age / Gender" value={`${patient.age ?? '—'} · ${translateGender(t, patient.gender)}`} />
             </dl>
           </div>
 
@@ -176,7 +177,7 @@ export default function RadiologyRequestDetail() {
               <Row label="Request No." value={request.requestNo} mono />
               <Row label={t('radiology.studyType')} value={request.studyName} />
               <Row label="Modality" value={request.modality} />
-              <Row label={t('common.priority')} value={request.priority} />
+              <Row label={t('common.priority')} value={translatePriority(t, request.priority)} />
               <Row label="Requested" value={formatDateTime(request.requestedAt)} />
               {request.scheduledAt && <Row label={t('radiology.scheduled')} value={formatDateTime(request.scheduledAt)} />}
               <Row label={t('common.notes')} value={request.clinicalIndication || '—'} />

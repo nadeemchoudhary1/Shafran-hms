@@ -8,12 +8,14 @@ import { Input, Button } from '../../components/FormField.jsx'
 import * as appointmentService from '../../api/appointmentService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 14C — real backend data only. `listAppointments` auto-scopes a
 // doctor-role caller to their own appointments server-side; the date
 // filter is passed straight through as a query param (server-side
 // filtering), never fetched-then-filtered client-side.
 export default function DoctorAppointments() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [date, setDate] = useState('')
   const [loading, setLoading] = useState(true)
@@ -38,7 +40,7 @@ export default function DoctorAppointments() {
   const sorted = [...items].sort((a, b) => new Date(b.scheduledAt || b.date) - new Date(a.scheduledAt || a.date))
 
   return (
-    <Layout title="My Schedule">
+    <Layout title={t('pageTitles.mySchedule')}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <Input type="date" value={date} onChange={e => setDate(e.target.value)} className="!w-40" />
@@ -48,7 +50,7 @@ export default function DoctorAppointments() {
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={load}>Retry</Button>
+            <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading appointments…</div>

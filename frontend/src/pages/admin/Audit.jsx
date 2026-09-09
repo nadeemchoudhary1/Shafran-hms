@@ -11,6 +11,7 @@ import * as userService from '../../api/userService.js'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { formatDateTime } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 14J — real backend data only, read-only (the frontend never
 // creates/edits/deletes an audit record — see auditService.js's "one
@@ -24,6 +25,7 @@ import { formatDateTime } from '../../utils/dates.js'
 // before ever writing the record) — nothing here re-parses or
 // "un-redacts" that.
 export default function AdminAudit() {
+  const { t } = useTranslation()
   const [q, setQ] = useState('')
   const [resourceType, setResourceType] = useState('')
   const [page, setPage] = useState(1)
@@ -93,18 +95,18 @@ export default function AdminAudit() {
 
   const resourceTypes = [...new Set(items.map(a => a.resourceType).filter(Boolean))].sort()
 
-  if (loading && !items.length) return <Layout title="Audit Trail"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (loading && !items.length) return <Layout title={t('pageTitles.auditTrail')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Audit Trail">
+      <Layout title={t('pageTitles.auditTrail')}>
         <p className="text-sm text-danger mb-3">{error}</p>
-        <Button variant="secondary" onClick={load}>Retry</Button>
+        <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
       </Layout>
     )
   }
 
   return (
-    <Layout title="Audit Trail">
+    <Layout title={t('pageTitles.auditTrail')}>
       <div className="flex flex-col gap-4">
         {summary && (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -123,7 +125,7 @@ export default function AdminAudit() {
         </div>
 
         {loading ? (
-          <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading…</div>
+          <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">{t('common.loading')}</div>
         ) : (
           <>
             <DataTable
@@ -158,7 +160,7 @@ export default function AdminAudit() {
       <Modal open={!!detail} onClose={() => setDetail(null)} title="Audit Record" wide>
         {detail && (
           <div className="flex flex-col gap-4 text-sm">
-            {detailLoading && <p className="text-muted">Loading…</p>}
+            {detailLoading && <p className="text-muted">{t('common.loading')}</p>}
             {detailError && <p className="text-danger">{detailError}</p>}
             <dl className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
               <Row label="Action" value={detail.action} mono />

@@ -4,8 +4,10 @@ import { getErrorMessage } from '../api/errors.js'
 import { useToast } from './Toast.jsx'
 import Modal from './Modal.jsx'
 import { Field, Input, Button } from './FormField.jsx'
+import { useTranslation } from '../i18n/I18nContext.jsx'
 
 export default function RescheduleModal({ open, onClose, appointment, onRescheduled }) {
+  const { t } = useTranslation()
   const { push } = useToast()
   const [date, setDate] = useState(appointment?.date || '')
   const [time, setTime] = useState(appointment?.time || '')
@@ -37,7 +39,7 @@ export default function RescheduleModal({ open, onClose, appointment, onReschedu
           <Field label="New Time" required><Input type="time" required value={time} onChange={e => setTime(e.target.value)} /></Field>
         </div>
         <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={submitting}>{submitting ? 'Saving…' : 'Confirm Reschedule'}</Button>
         </div>
       </form>

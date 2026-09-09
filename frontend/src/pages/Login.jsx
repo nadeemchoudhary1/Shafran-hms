@@ -13,7 +13,14 @@ export default function Login() {
   const { t } = useTranslation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  // Stores the raw, language-neutral form of a failed-login error (an
+  // errorCode + interpolation params, or a pre-resolved fallback string
+  // for the rare case no errorCode came back) rather than an
+  // already-translated string — so switching language after a failed
+  // login re-translates the visible message on the very next render
+  // instead of leaving it stuck in whichever language was active when
+  // the error first occurred (i18n completion — Phase 18).
+  const [loginError, setLoginError] = useState(null)
   const [submitting, setSubmitting] = useState(false)
 
   // Navigating during render (rather than in an effect) can silently fail to
@@ -26,17 +33,23 @@ export default function Login() {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    setError('')
+    setLoginError(null)
     setSubmitting(true)
     const result = await login(email, password)
     setSubmitting(false)
     if (!result.ok) {
-      setError(result.error || t('auth.invalidCredentials'))
+      setLoginError(result.errorCode ? { code: result.errorCode, params: result.params } : { fallback: result.error })
       return
     }
     const dest = location.state?.from || ROLE_HOME[result.user.role]
     navigate(dest, { replace: true })
   }
+
+  const errorMessage = loginError
+    ? loginError.code
+      ? t(`errors.${loginError.code}`, loginError.params)
+      : loginError.fallback || t('auth.invalidCredentials')
+    : null
 
   return (
     <div className="min-h-screen bg-ink flex items-center justify-center px-4 py-10">
@@ -49,10 +62,10 @@ export default function Login() {
             <span className="font-display font-semibold text-lg">Shafran Hospital</span>
           </div>
           <div>
-            <p className="font-display text-2xl font-semibold leading-snug mb-3">One connected system for every department.</p>
-            <p className="text-sm text-white/70 leading-relaxed">Reception, doctors, laboratory, pharmacy, staff and patients — all working from a single, real-time hospital record.</p>
+            <p className="font-display text-2xl font-semibold leading-snug mb-3">{t('auth.tagline')}</p>
+            <p className="text-sm text-white/70 leading-relaxed">{t('auth.taglineDescription')}</p>
           </div>
-          <p className="text-xs text-white/40 font-mono">Hospital Management System — Interactive Demo</p>
+          <p className="text-xs text-white/40 font-mono">{t('auth.demoLabel')}</p>
         </div>
 
         <div className="p-7 sm:p-10 flex flex-col justify-center">
@@ -73,12 +86,12 @@ export default function Login() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <Field label={t('auth.emailOrPhone')} required>
-              <Input type="text" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@shafran-demo.com or +992 ..." autoComplete="username" />
+              <Input type="text" required value={email} onChange={e => setEmail(e.target.value)} placeholder={t('auth.emailOrPhonePlaceholder')} autoComplete="username" />
             </Field>
             <Field label={t('auth.password')} required>
               <Input type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
             </Field>
-            {error && <p className="text-sm text-danger">{error}</p>}
+            {errorMessage && <p className="text-sm text-danger">{errorMessage}</p>}
             <Button type="submit" className="w-full mt-1" disabled={submitting}>
               {submitting ? t('common.loading') : t('auth.login')}
             </Button>

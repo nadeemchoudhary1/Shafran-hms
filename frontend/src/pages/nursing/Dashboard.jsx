@@ -4,6 +4,7 @@ import Layout from '../../components/Layout.jsx'
 import StatCard from '../../components/StatCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import Badge from '../../components/Badge.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useActions } from '../../demo/store/actions.js'
 import * as ipdService from '../../api/ipdService.js'
 import * as patientService from '../../api/patientService.js'
@@ -27,21 +28,32 @@ export default function NursingDashboard() {
   const [admitted, setAdmitted] = useState([])
   const [patientById, setPatientById] = useState({})
 
+  // Exactly what this dashboard's real-backend section shows — active IPD
+  // admissions (+ the patient names they reference). The OPD/nursing-tasks
+  // sections below stay demo-store-backed (this role has no
+  // appointments.view permission — see the file-top comment), so Refresh
+  // deliberately only re-fetches this authorized section, never those.
+  const fetchDashboardData = useCallback(async () => {
+    const { items } = await ipdService.listAdmissions({ status: 'Active', limit: 100 })
+    setAdmitted(items)
+    const uniqueIds = [...new Set(items.map(a => a.patientId))]
+    if (uniqueIds.length) {
+      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
+      setPatientById(prev => ({ ...prev, ...Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])) }))
+    }
+  }, [])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const { items } = await ipdService.listAdmissions({ status: 'Active', limit: 100 })
-      setAdmitted(items)
-      const uniqueIds = [...new Set(items.map(a => a.patientId))]
-      const patients = await Promise.all(uniqueIds.map(pid => patientService.getPatient(pid).catch(() => null)))
-      setPatientById(Object.fromEntries(uniqueIds.map((pid, i) => [pid, patients[i]])))
+      await fetchDashboardData()
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [fetchDashboardData])
 
   useEffect(() => { load() }, [load])
 
@@ -85,7 +97,10 @@ export default function NursingDashboard() {
           </section>
 
           <section>
-            <h2 className="font-display text-base font-semibold text-ink mb-3">{t('ipd.admittedPatients')}</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display text-base font-semibold text-ink">{t('ipd.admittedPatients')}</h2>
+              <RefreshButton onRefresh={fetchDashboardData} />
+            </div>
             {error ? (
               <p className="text-sm text-danger">{error}</p>
             ) : (

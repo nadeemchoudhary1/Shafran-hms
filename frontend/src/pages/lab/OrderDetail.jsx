@@ -8,6 +8,8 @@ import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { useToast } from '../../components/Toast.jsx'
 import { formatDate, formatDateTime } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
+import { translateGender, translatePriority } from '../../utils/enumLabels.js'
 
 const STAGES = ['Pending', 'Sample Collected', 'Testing', 'Result Entered', 'Report Ready']
 const ABNORMAL_FLAGS = ['Normal', 'Low', 'High', 'Abnormal']
@@ -21,6 +23,7 @@ const ABNORMAL_FLAGS = ['Normal', 'Low', 'High', 'Abnormal']
 // GENERIC_STATUS_TRANSITIONS comment), so the 5-stage bar below matches
 // what's actually reachable, not the full LAB_ORDER_STATUSES enum.
 export default function LabOrderDetail() {
+  const { t } = useTranslation()
   const { orderId } = useParams()
   const navigate = useNavigate()
   const { push } = useToast()
@@ -58,17 +61,17 @@ export default function LabOrderDetail() {
 
   useEffect(() => { load() }, [load])
 
-  if (loading) return <Layout title="Lab Order"><p className="text-sm text-muted">Loading…</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.labOrder')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="Lab Order">
+      <Layout title={t('pageTitles.labOrder')}>
         <p className="text-sm text-danger mb-3">{error}</p>
-        <Button variant="secondary" onClick={load}>Retry</Button>
+        <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
       </Layout>
     )
   }
   if (!order || !patient) {
-    return <Layout title="Order not found"><p className="text-sm text-muted">Lab order not found.</p></Layout>
+    return <Layout title={t('pageTitles.orderNotFound')}><p className="text-sm text-muted">Lab order not found.</p></Layout>
   }
 
   async function runAction(fn) {
@@ -88,14 +91,14 @@ export default function LabOrderDetail() {
     if (!sampleForm.sampleType.trim()) return
     runAction(async () => {
       await labService.collectSample(order._id, sampleForm)
-      push('Sample collected.', 'success')
+      push(t('lab.sampleCollected'), 'success')
     })
   }
 
   function handleStartTesting() {
     runAction(async () => {
       await labService.updateLabOrderStatus(order._id, 'Testing')
-      push('Order marked "Testing".', 'success')
+      push(t('lab.orderMarkedTesting'), 'success')
     })
   }
 
@@ -103,23 +106,23 @@ export default function LabOrderDetail() {
     e.preventDefault()
     runAction(async () => {
       await labService.enterLabResults(order._id, resultForm.map(r => ({ ...r, abnormalFlag: r.abnormalFlag || undefined })))
-      push('Results entered.', 'success')
+      push(t('lab.resultsEntered'), 'success')
     })
   }
 
   function handleVerify() {
-    if (!window.confirm('Verify this report? Once verified it becomes visible to the doctor and patient and can only be changed via a correction.')) return
+    if (!window.confirm(t('lab.confirmVerifyReport'))) return
     runAction(async () => {
       await labService.verifyLabOrder(order._id)
-      push('Report verified — now visible to Doctor and Patient.', 'success')
+      push(t('lab.reportVerified'), 'success')
     })
   }
 
   function handleCancel() {
-    if (!window.confirm('Cancel this lab order?')) return
+    if (!window.confirm(t('lab.confirmCancelOrder'))) return
     runAction(async () => {
       await labService.updateLabOrderStatus(order._id, 'Cancelled')
-      push('Order cancelled.', 'success')
+      push(t('lab.orderCancelled'), 'success')
     })
   }
 
@@ -140,7 +143,7 @@ export default function LabOrderDetail() {
             <dl className="flex flex-col gap-2.5 text-sm">
               <Row label="Name" value={patient.name} />
               <Row label="MRN" value={patient.mrn} mono />
-              <Row label="Age / Gender" value={`${patient.age ?? '—'} · ${patient.gender}`} />
+              <Row label="Age / Gender" value={`${patient.age ?? '—'} · ${translateGender(t, patient.gender)}`} />
             </dl>
             <p className="text-xs text-muted mt-3 pt-3 border-t border-borderc">Only information needed for laboratory work is shown here.</p>
           </div>
@@ -150,7 +153,7 @@ export default function LabOrderDetail() {
             <dl className="flex flex-col gap-2.5 text-sm">
               <Row label="Order No." value={order.orderNo} mono />
               <Row label="Tests" value={order.tests.map(t => t.name).join(', ')} />
-              <Row label="Priority" value={order.priority} />
+              <Row label={t('common.priority')} value={translatePriority(t, order.priority)} />
               <Row label="Ordered" value={formatDateTime(order.orderedAt)} />
               <Row label="Clinical Indication" value={order.clinicalIndication || '—'} />
               <div className="flex items-center justify-between pt-1"><span className="text-xs text-muted uppercase tracking-wide">Status</span><Badge status={order.status} /></div>

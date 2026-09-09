@@ -4,6 +4,7 @@ import Layout from '../../components/Layout.jsx'
 import Badge from '../../components/Badge.jsx'
 import Timeline from '../../components/Timeline.jsx'
 import { Button } from '../../components/FormField.jsx'
+import RefreshButton from '../../components/RefreshButton.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
 import * as patientService from '../../api/patientService.js'
 import * as appointmentService from '../../api/appointmentService.js'
@@ -29,26 +30,38 @@ export default function PatientDashboard() {
   const [activePrescriptionCount, setActivePrescriptionCount] = useState(0)
   const [, setTick] = useState(0)
 
+  // Exactly what this dashboard shows — my own profile, appointments, lab
+  // orders and prescriptions (every call is a "my"-scoped endpoint, so the
+  // backend already guarantees this never touches another patient's
+  // data). Shared by the initial mount and the manual Refresh button.
+  // allSettled (Part 7) — one endpoint failing must not blank out the
+  // others' otherwise-successful data.
+  const fetchDashboardData = useCallback(async () => {
+    const [profileResult, apptsResult, labResult, presResult] = await Promise.allSettled([
+      patientService.getMyProfile(),
+      appointmentService.getMyAppointments(),
+      labService.listMyLabOrders(),
+      prescriptionService.listMyPrescriptions(),
+    ])
+    if (profileResult.status === 'fulfilled') setPatient(profileResult.value)
+    if (apptsResult.status === 'fulfilled') setAppointments(apptsResult.value.items || [])
+    if (labResult.status === 'fulfilled') setLabReportCount(labResult.value.items?.length || 0)
+    if (presResult.status === 'fulfilled') setActivePrescriptionCount(presResult.value.items?.filter(p => p.status !== 'Issued').length || 0)
+    const failed = [profileResult, apptsResult, labResult, presResult].find(r => r.status === 'rejected')
+    if (failed) throw failed.reason
+  }, [])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [profile, appts, labOrders, prescriptions] = await Promise.all([
-        patientService.getMyProfile(),
-        appointmentService.getMyAppointments(),
-        labService.listMyLabOrders(),
-        prescriptionService.listMyPrescriptions(),
-      ])
-      setPatient(profile)
-      setAppointments(appts.items || [])
-      setLabReportCount(labOrders.items?.length || 0)
-      setActivePrescriptionCount(prescriptions.items?.filter(p => p.status !== 'Issued').length || 0)
+      await fetchDashboardData()
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [fetchDashboardData])
 
   useEffect(() => { load() }, [load])
 
@@ -57,16 +70,16 @@ export default function PatientDashboard() {
     return () => clearInterval(tick)
   }, [])
 
-  if (loading) return <Layout title="My Dashboard"><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
+  if (loading) return <Layout title={t('pageTitles.myDashboard')}><p className="text-sm text-muted">{t('common.loading')}</p></Layout>
   if (error) {
     return (
-      <Layout title="My Dashboard">
+      <Layout title={t('pageTitles.myDashboard')}>
         <p className="text-sm text-danger mb-3">{error}</p>
         <Button variant="secondary" onClick={load}>{t('portal.retry')}</Button>
       </Layout>
     )
   }
-  if (!patient) return <Layout title="My Dashboard"><p className="text-sm text-muted">{t('portal.noRecordLinked')}</p></Layout>
+  if (!patient) return <Layout title={t('pageTitles.myDashboard')}><p className="text-sm text-muted">{t('portal.noRecordLinked')}</p></Layout>
 
   const today = todayISO()
   const upcoming = appointments
@@ -89,9 +102,10 @@ export default function PatientDashboard() {
   events.sort((a, b) => new Date(b.at) - new Date(a.at))
 
   return (
-    <Layout title="My Dashboard">
+    <Layout title={t('pageTitles.myDashboard')}>
       <div className="flex flex-col gap-6">
-        <div className="flex justify-end">
+        <div className="flex justify-end items-center gap-2">
+          <RefreshButton onRefresh={fetchDashboardData} />
           <Button onClick={() => navigate('/patient/book')}>+ Book New Appointment</Button>
         </div>
 

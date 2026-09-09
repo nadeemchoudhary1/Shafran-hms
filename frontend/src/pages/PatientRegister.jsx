@@ -5,6 +5,7 @@ import { getErrorMessage } from '../api/errors.js'
 import { omitEmpty } from '../utils/object.js'
 import { useToast } from '../components/Toast.jsx'
 import { Field, Input, Select, Button } from '../components/FormField.jsx'
+import { useTranslation } from '../i18n/I18nContext.jsx'
 
 const EMPTY = {
   name: '', email: '', phone: '', password: '', confirmPassword: '',
@@ -14,6 +15,7 @@ const EMPTY = {
 export default function PatientRegister() {
   const { push } = useToast()
   const navigate = useNavigate()
+  const { t } = useTranslation()
 
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
@@ -139,7 +141,7 @@ export default function PatientRegister() {
                 </Field>
                 <Field label="Gender" required>
                   <Select value={form.gender} onChange={e => set('gender', e.target.value)}>
-                    <option>Male</option><option>Female</option><option>Other</option>
+                    <option value="Male">{t('gender.Male')}</option><option value="Female">{t('gender.Female')}</option><option value="Other">{t('gender.Other')}</option>
                   </Select>
                 </Field>
                 <Field label="Nationality"><Input value={form.nationality} onChange={e => set('nationality', e.target.value)} /></Field>

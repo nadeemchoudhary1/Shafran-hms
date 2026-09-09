@@ -12,6 +12,8 @@ import { Button } from '../../components/FormField.jsx'
 import { useActions } from '../../demo/store/actions.js'
 import { buildVisits, visitSummary, prescriptionHistory, medicationHistory, doctorName } from '../../utils/visits.js'
 import { formatDate, formatDateTime } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
+import { translateGender } from '../../utils/enumLabels.js'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -28,6 +30,7 @@ const TABS = [
 // Level-2 patient drill-down — see blueprint §11/§13. Reached from either the
 // Patient Database list or a Patient Journeys card.
 export default function AdminPatientActivity() {
+  const { t } = useTranslation()
   const { id } = useParams()
   const navigate = useNavigate()
   const { state } = useActions()
@@ -36,7 +39,7 @@ export default function AdminPatientActivity() {
   const [openVisit, setOpenVisit] = useState(null)
 
   if (!patient) {
-    return <Layout title="Patient not found"><p className="text-sm text-muted">No patient found for MRN {id}.</p></Layout>
+    return <Layout title={t('pageTitles.patientNotFound')}><p className="text-sm text-muted">No patient found for MRN {id}.</p></Layout>
   }
 
   const visits = buildVisits(state, patient.id)
@@ -61,7 +64,7 @@ export default function AdminPatientActivity() {
       <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-xl font-semibold text-ink">{patient.name}</h2>
-          <p className="text-sm text-muted font-mono">{patient.id} · {patient.age} · {patient.gender}</p>
+          <p className="text-sm text-muted font-mono">{patient.id} · {patient.age} · {translateGender(t, patient.gender)}</p>
         </div>
         <Badge status={patient.status} />
       </div>

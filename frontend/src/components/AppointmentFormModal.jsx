@@ -6,10 +6,12 @@ import { useToast } from './Toast.jsx'
 import Modal from './Modal.jsx'
 import { Field, Input, Select, Textarea, Button } from './FormField.jsx'
 import { todayISO } from '../utils/dates.js'
+import { useTranslation } from '../i18n/I18nContext.jsx'
 
 const APPOINTMENT_TYPES = ['Offline', 'Online', 'Walk-in', 'Follow-up']
 
 export default function AppointmentFormModal({ open, onClose, patient, onCreated }) {
+  const { t } = useTranslation()
   const { push } = useToast()
   const [doctors, setDoctors] = useState([])
   const [patientQuery, setPatientQuery] = useState('')
@@ -113,7 +115,7 @@ export default function AppointmentFormModal({ open, onClose, patient, onCreated
         </div>
         <Field label="Reason for visit"><Textarea rows={2} value={form.reason} onChange={e => set('reason', e.target.value)} placeholder="e.g. Follow-up consultation" /></Field>
         <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={submitting}>{submitting ? 'Creating…' : 'Create Appointment'}</Button>
         </div>
       </form>

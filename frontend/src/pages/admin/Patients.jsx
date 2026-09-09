@@ -7,6 +7,7 @@ import { Button } from '../../components/FormField.jsx'
 import * as patientService from '../../api/patientService.js'
 import { getErrorMessage } from '../../api/errors.js'
 import { formatDate } from '../../utils/dates.js'
+import { useTranslation } from '../../i18n/I18nContext.jsx'
 
 // Step 16 production-acceptance audit — this page was still reading the
 // mock demo store (state.patients), so it always showed fabricated rows
@@ -18,6 +19,7 @@ import { formatDate } from '../../utils/dates.js'
 // 16 reports) — routing a real patient _id into that mock lookup would
 // only produce a blank page, so this stays a read-only list for now.
 export default function AdminPatients() {
+  const { t } = useTranslation()
   const [q, setQ] = useState('')
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)
@@ -48,14 +50,14 @@ export default function AdminPatients() {
   useEffect(() => { setPage(1) }, [q])
 
   return (
-    <Layout title="Patient Database">
+    <Layout title={t('pageTitles.patientDatabase')}>
       <div className="flex flex-col gap-4">
         <SearchInput value={q} onChange={setQ} placeholder="Search by name, MRN or phone…" />
 
         {error ? (
           <div className="bg-danger-tint border border-danger/25 rounded-xl p-5 text-sm text-danger flex items-center justify-between gap-3">
             <span>{error}</span>
-            <Button variant="secondary" onClick={load}>Retry</Button>
+            <Button variant="secondary" onClick={load}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
           <div className="bg-surface border border-borderc rounded-xl p-10 text-center text-sm text-muted">Loading patients…</div>
