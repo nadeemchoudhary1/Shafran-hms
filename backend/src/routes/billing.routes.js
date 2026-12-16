@@ -39,6 +39,7 @@ router.patch(
 
 router.get('/bills', requirePermission('billing.view'), validate(listBillsSchema), billingController.listBills);
 router.get('/bills/:id', requirePermission('billing.view'), validate(idParamSchema), billingController.getBillById);
+router.post('/bills/:id/print', requirePermission('billing.view'), validate(idParamSchema), billingController.logPrintBill);
 router.post('/bills', requirePermission('billing.create'), validate(createBillSchema), billingController.createBill);
 
 router.patch(

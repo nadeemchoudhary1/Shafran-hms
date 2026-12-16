@@ -50,6 +50,14 @@ export const getPatientClinicalHistory = async (id) => {
   return data.history // [{ visit, consultations }]
 }
 
+// Patient-facing consultation report (Step 4) via GET /api/patients/consultations/:id/report.
+// The backend strips any unselected sections and guarantees doctorNotes is omitted
+// unless explicitly authorized. Enforces row-level patient ownership (404 on IDOR).
+export const getPatientConsultationReport = async (consultationId) => {
+  const { data } = await api.get(`/patients/consultations/${consultationId}/report`)
+  return data.report
+}
+
 /**
  * The logged-in patient's own record (Step 14B §6). Never takes an id —
  * the backend auto-scopes `listPatients` to `actor.patientId` for a

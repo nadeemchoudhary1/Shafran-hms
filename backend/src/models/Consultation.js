@@ -89,6 +89,13 @@ const consultationSchema = new mongoose.Schema(
     finalizedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     amendments: { type: [amendmentSchema], default: [] },
 
+    // Optional doctor-controlled patient-facing report visibility configuration
+    patientReportConfig: {
+      sharedSections: { type: [String], default: undefined },
+      updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      updatedAt: { type: Date },
+    },
+
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },

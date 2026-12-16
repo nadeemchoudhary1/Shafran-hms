@@ -13,6 +13,8 @@ import { useToast } from '../../components/Toast.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
 import { formatDate, formatDateTime } from '../../utils/dates.js'
 
+import PrintableBill from '../../components/billing/PrintableBill.jsx'
+
 const METHODS = ['Cash', 'Card', 'Bank Transfer', 'UPI', 'Insurance', 'Other']
 
 // Step 14G — real backend data only. All money shown is the backend's
@@ -148,6 +150,11 @@ export default function BillingBillDetail() {
     })
   }
 
+  function handlePrint() {
+    billingService.logPrintBill(bill._id).catch(() => {})
+    window.print()
+  }
+
   function handleAddItem(e) {
     e.preventDefault()
     const svc = services?.find(s => s._id === newItem.serviceId)
@@ -227,12 +234,13 @@ export default function BillingBillDetail() {
               <Row label={t('billing.balance')} value={bill.balanceMinor} bold />
             </div>
 
-            <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-borderc">
+            <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-borderc no-print">
+              <Button type="button" variant="secondary" onClick={handlePrint} className="no-print">🖨 {t('billingPrint.printBill')}</Button>
               {isDraft && <Button disabled={busy || bill.items.length === 0} onClick={handleIssue}>Issue Bill</Button>}
               {canCancel && <Button variant="danger" disabled={busy} onClick={() => setCancelOpen(o => !o)}>Cancel Bill</Button>}
             </div>
             {cancelOpen && (
-              <form onSubmit={handleCancel} className="flex flex-col gap-2 mt-3 pt-3 border-t border-borderc">
+              <form onSubmit={handleCancel} className="flex flex-col gap-2 mt-3 pt-3 border-t border-borderc no-print">
                 <Field label="Cancellation Reason" required>
                   <Textarea rows={2} required value={cancelReason} onChange={e => setCancelReason(e.target.value)} />
                 </Field>
@@ -242,7 +250,7 @@ export default function BillingBillDetail() {
           </div>
 
           {isDraft && (
-            <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
+            <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card no-print">
               <h3 className="font-display font-semibold text-ink mb-3">{t('billing.addService')}</h3>
               <form onSubmit={handleAddItem} className="grid sm:grid-cols-[1fr_auto_auto_auto] gap-2 items-end">
                 <Field label={t('billing.serviceDescription')}>
@@ -266,7 +274,7 @@ export default function BillingBillDetail() {
           )}
 
           {isDraft && (
-            <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card flex flex-col gap-4">
+            <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card flex flex-col gap-4 no-print">
               <h3 className="font-display font-semibold text-ink">Charge from Existing Records</h3>
               <SourceSection title={t('billing.labCharges')} items={labOrders} error={labError}
                 render={o => o.tests.map(t2 => t2.name).join(', ')}
@@ -284,7 +292,7 @@ export default function BillingBillDetail() {
           )}
 
           {payments.length > 0 && (
-            <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
+            <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card no-print">
               <h3 className="font-display font-semibold text-ink mb-3">{t('nav.payments')}</h3>
               <ul className="flex flex-col divide-y divide-borderc text-sm">
                 {payments.map(p => (
@@ -301,7 +309,7 @@ export default function BillingBillDetail() {
           )}
         </div>
 
-        <div className="lg:col-span-1">
+        <div className="lg:col-span-1 no-print">
           {canPay ? (
             <div className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
               <h3 className="font-display font-semibold text-ink mb-3">{t('billing.recordPayment')}</h3>
@@ -325,6 +333,7 @@ export default function BillingBillDetail() {
           ) : null}
         </div>
       </div>
+      <PrintableBill bill={bill} patient={patient} payments={payments} />
     </BillingLayout>
   )
 }

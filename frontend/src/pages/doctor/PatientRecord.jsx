@@ -8,6 +8,7 @@ import ConsultationModal from '../../components/ConsultationModal.jsx'
 import LabOrderModal from '../../components/LabOrderModal.jsx'
 import PrescriptionModal from '../../components/PrescriptionModal.jsx'
 import RadiologyRequestModal from '../../components/RadiologyRequestModal.jsx'
+import PatientReportConfigModal from '../../components/consultations/PatientReportConfigModal.jsx'
 import { Button } from '../../components/FormField.jsx'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
 import { translateGender } from '../../utils/enumLabels.js'
@@ -52,6 +53,7 @@ export default function DoctorPatientRecord() {
   const [labOpen, setLabOpen] = useState(false)
   const [rxOpen, setRxOpen] = useState(false)
   const [radOpen, setRadOpen] = useState(false)
+  const [reportConfigOpen, setReportConfigOpen] = useState(false)
   const [openVisit, setOpenVisit] = useState(null)
 
   const load = useCallback(async () => {
@@ -221,6 +223,11 @@ export default function DoctorPatientRecord() {
           <p className="text-sm"><span className="font-medium">Complaint:</span> {latestConsultation.chiefComplaint || '—'}</p>
           {latestConsultation.diagnosisNotes && <p className="text-sm mt-1"><span className="font-medium">Diagnosis:</span> {latestConsultation.diagnosisNotes}</p>}
           {latestConsultation.treatmentPlan && <p className="text-sm mt-1"><span className="font-medium">Plan:</span> {latestConsultation.treatmentPlan}</p>}
+          <div className="mt-4 pt-3 border-t border-borderc flex flex-wrap gap-2 items-center">
+            <Button variant="secondary" onClick={() => setReportConfigOpen(true)}>
+              📋 {t('patientReport.configureReport')}
+            </Button>
+          </div>
         </section>
       )}
 
@@ -320,6 +327,15 @@ export default function DoctorPatientRecord() {
       <LabOrderModal open={labOpen} onClose={() => setLabOpen(false)} patientName={patient.name} visitId={visitId} consultationId={latestConsultation?._id} onCreated={load} />
       <RadiologyRequestModal open={radOpen} onClose={() => setRadOpen(false)} patientName={patient.name} visitId={visitId} consultationId={latestConsultation?._id} onCreated={load} />
       <PrescriptionModal open={rxOpen} onClose={() => setRxOpen(false)} patientName={patient.name} visitId={visitId} consultationId={latestConsultation?._id} onCreated={load} />
+      {latestConsultation && (
+        <PatientReportConfigModal
+          open={reportConfigOpen}
+          onClose={() => setReportConfigOpen(false)}
+          consultationId={latestConsultation._id}
+          existingConfig={latestConsultation.patientReportConfig}
+          onSaved={load}
+        />
+      )}
 
       <Modal open={!!openVisit} onClose={() => setOpenVisit(null)} title={openVisit ? `Visit #${openVisit.visitNumber} — ${formatDate(openVisit.date)}` : ''} wide>
         {openVisit && (

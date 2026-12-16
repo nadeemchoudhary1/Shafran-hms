@@ -2,9 +2,15 @@ import { Consultation } from '../models/Consultation.js';
 import { Diagnosis } from '../models/Diagnosis.js';
 import { Visit } from '../models/Visit.js';
 import { User } from '../models/User.js';
+import { Patient } from '../models/Patient.js';
+import { Prescription } from '../models/Prescription.js';
+import { LabOrder } from '../models/LabOrder.js';
+import { RadiologyRequest } from '../models/RadiologyRequest.js';
+import { RadiologyReport } from '../models/RadiologyReport.js';
 import { ApiError } from '../utils/ApiError.js';
 import { auditLog } from '../utils/auditLog.js';
 import { LOCKED_CONSULTATION_STATUSES } from '../config/consultationStatus.js';
+import { DEFAULT_PATIENT_REPORT_SECTIONS } from '../validators/consultation.validator.js';
 
 // Never log clinical text (chiefComplaint, history, examination, notes,
 // ...) — only ids and action metadata. Per task brief §20/§21.
@@ -129,8 +135,20 @@ export const getPatientClinicalHistory = async (actor, patientId) => {
   // (matches listVisits' scoping in visitService.js).
   const scopedFilter = actor.role === 'doctor' ? { patientId, doctorId: actor.id } : { patientId };
 
-  const visits = await Visit.find(scopedFilter).sort({ visitNumber: -1 });
-  const consultations = await Consultation.find(scopedFilter).sort({ consultedAt: -1 });
+  const visits = await Visit.find(scopedFilter).sort({ visitNumber: -1 }).populate('doctorId', 'name department');
+  let consultationsQuery = Consultation.find(scopedFilter).sort({ consultedAt: -1 }).populate('doctorId', 'name department');
+
+  // Critical Data Privacy: Never expose raw clinical consultation fields (history, examination,
+  // diagnoses, doctorNotes, treatmentPlan, etc.) to a patient-role caller here. The patient
+  // receives only safe metadata; full clinical findings are only accessible via the doctor-controlled,
+  // filtered patient-facing report (GET /api/patients/consultations/:id/report).
+  if (actor.role === 'patient') {
+    consultationsQuery = consultationsQuery.select(
+      '_id visitId patientId doctorId consultedAt status treatmentResponse followUpDate patientReportConfig'
+    );
+  }
+
+  const consultations = await consultationsQuery;
 
   return visits.map((visit) => ({
     visit,
@@ -315,3 +333,216 @@ export const amendConsultation = async (actor, id, { reason, changes }) => {
 
   return consultation;
 };
+
+export const updatePatientReportConfig = async (actor, id, { sharedSections }) => {
+  const consultation = await Consultation.findById(id);
+  if (!consultation) {
+    throw new ApiError(404, 'Consultation not found');
+  }
+  assertCanAccessConsultation(actor, consultation);
+
+  const previousSections = consultation.patientReportConfig?.sharedSections || DEFAULT_PATIENT_REPORT_SECTIONS;
+
+  consultation.patientReportConfig = {
+    sharedSections,
+    updatedBy: actor.id,
+    updatedAt: new Date(),
+  };
+
+  await consultation.save();
+
+  auditLog('UPDATE_PATIENT_REPORT_CONFIG', {
+    actorId: actor.id,
+    consultationId: id,
+    patientId: String(consultation.patientId),
+    previousSections,
+    sharedSections,
+  });
+
+  return consultation;
+};
+
+export const getPatientConsultationReport = async (actor, id) => {
+  const consultation = await Consultation.findById(id);
+  if (!consultation) {
+    throw new ApiError(404, 'Consultation not found');
+  }
+
+  // Row-level / Ownership security check:
+  if (actor.role === 'patient') {
+    if (!actor.patientId || String(actor.patientId) !== String(consultation.patientId)) {
+      throw new ApiError(404, 'Consultation not found');
+    }
+  } else if (actor.role === 'doctor') {
+    if (String(consultation.doctorId) !== actor.id && !actor.permissions?.includes('consultations.view')) {
+      throw new ApiError(404, 'Consultation not found');
+    }
+  } else if (!actor.permissions?.includes('consultations.view')) {
+    throw new ApiError(403, 'Forbidden');
+  }
+
+  const effectiveSharedSections = Array.isArray(consultation.patientReportConfig?.sharedSections)
+    ? consultation.patientReportConfig.sharedSections
+    : DEFAULT_PATIENT_REPORT_SECTIONS;
+
+  const [patient, visit, doctor, prescription, labOrders, radiologyRequests] = await Promise.all([
+    Patient.findById(consultation.patientId),
+    Visit.findById(consultation.visitId),
+    User.findById(consultation.doctorId),
+    Prescription.findOne({ consultationId: consultation._id }),
+    LabOrder.find({ consultationId: consultation._id }),
+    RadiologyRequest.find({ consultationId: consultation._id }),
+  ]);
+
+  const reqIds = radiologyRequests.map((r) => r._id);
+  const radiologyReports = reqIds.length > 0 ? await RadiologyReport.find({ radiologyRequestId: { $in: reqIds } }) : [];
+  const radReportMap = Object.fromEntries(radiologyReports.map((rep) => [String(rep.radiologyRequestId), rep]));
+
+  const sections = {};
+
+  if (effectiveSharedSections.includes('patientInfo')) {
+    sections.patientInfo = {
+      name: patient?.name || '',
+      mrn: patient?.mrn || '',
+      gender: patient?.gender || '',
+      dob: patient?.dob || null,
+      age: patient?.age ?? null,
+      bloodGroup: patient?.bloodGroup || '',
+      phone: patient?.phone || '',
+      email: patient?.email || '',
+      address: patient?.address || '',
+    };
+  }
+
+  if (effectiveSharedSections.includes('visitInfo')) {
+    sections.visitInfo = {
+      visitNumber: visit?.visitNumber || '',
+      type: visit?.type || '',
+      departmentCode: visit?.departmentCode || '',
+      consultedAt: consultation.consultedAt,
+    };
+  }
+
+  if (effectiveSharedSections.includes('medicalHistory')) {
+    sections.medicalHistory = {
+      history: consultation.history || '',
+    };
+  }
+
+  if (effectiveSharedSections.includes('chiefComplaint')) {
+    sections.chiefComplaint = {
+      chiefComplaint: consultation.chiefComplaint || '',
+      symptoms: consultation.symptoms || '',
+    };
+  }
+
+  if (effectiveSharedSections.includes('findings')) {
+    sections.findings = {
+      examination: consultation.examination || '',
+      assessment: consultation.assessment || '',
+    };
+  }
+
+  if (effectiveSharedSections.includes('diagnosis')) {
+    sections.diagnosis = {
+      diagnoses: (consultation.diagnoses || []).map((d) => ({
+        name: d.name,
+        code: d.code,
+        type: d.type,
+      })),
+      diagnosisNotes: consultation.diagnosisNotes || '',
+    };
+  }
+
+  if (effectiveSharedSections.includes('prescription')) {
+    sections.prescription = {
+      items: (prescription?.items || []).map((i) => ({
+        name: i.name,
+        genericName: i.genericName,
+        strength: i.strength,
+        dosage: i.dosage,
+        frequency: i.frequency,
+        route: i.route,
+        duration: i.duration,
+        quantity: i.quantity,
+        unit: i.unit,
+        instructions: i.instructions,
+      })),
+      instructions: prescription?.instructions || '',
+    };
+  }
+
+  if (effectiveSharedSections.includes('labResults')) {
+    sections.labResults = {
+      orders: labOrders.map((o) => ({
+        orderNo: o.orderNo,
+        orderedAt: o.orderedAt,
+        status: o.status,
+        tests: (o.tests || []).map((t) => ({
+          name: t.name,
+          code: t.code,
+          resultValue: t.resultValue,
+          unit: t.unit,
+          referenceRange: t.referenceRange,
+          abnormalFlag: t.abnormalFlag,
+          remarks: t.remarks,
+        })),
+      })),
+    };
+  }
+
+  if (effectiveSharedSections.includes('radiology')) {
+    sections.radiology = {
+      requests: radiologyRequests.map((r) => {
+        const rep = radReportMap[String(r._id)];
+        return {
+          requestNo: r.requestNo,
+          studyName: r.studyName,
+          modality: r.modality,
+          requestedAt: r.requestedAt,
+          status: r.status,
+          findings: rep?.findings || null,
+          impression: rep?.impression || null,
+        };
+      }),
+    };
+  }
+
+  if (effectiveSharedSections.includes('treatmentPlan')) {
+    sections.treatmentPlan = {
+      treatmentPlan: consultation.treatmentPlan || '',
+      advice: consultation.advice || '',
+    };
+  }
+
+  if (effectiveSharedSections.includes('followUp')) {
+    sections.followUp = {
+      followUpRequired: consultation.followUpRequired || false,
+      followUpDate: consultation.followUpDate || null,
+      followUpInstructions: consultation.followUpInstructions || '',
+    };
+  }
+
+  if (effectiveSharedSections.includes('doctorInfo')) {
+    sections.doctorInfo = {
+      name: doctor?.name || '',
+      designation: doctor?.designation || '',
+      department: doctor?.department || '',
+    };
+  }
+
+  if (effectiveSharedSections.includes('doctorNotes')) {
+    sections.doctorNotes = {
+      notes: consultation.doctorNotes || '',
+    };
+  }
+
+  return {
+    consultationId: String(consultation._id),
+    consultedAt: consultation.consultedAt,
+    patientId: String(consultation.patientId),
+    sharedSections: effectiveSharedSections,
+    sections,
+  };
+};
+

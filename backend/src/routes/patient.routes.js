@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as patientController from '../controllers/patient.controller.js';
+import * as consultationController from '../controllers/consultation.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/requirePermission.js';
 import { validate } from '../middleware/validate.js';
@@ -22,6 +23,12 @@ router.get(
   requirePermission('patients.view'),
   validate(searchPatientsSchema),
   patientController.search,
+);
+
+router.get(
+  '/consultations/:id/report',
+  validate(idParamSchema),
+  consultationController.getPatientReport,
 );
 
 router.get('/:id', requirePermission('patients.view'), validate(idParamSchema), patientController.getById);

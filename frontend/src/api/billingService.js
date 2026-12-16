@@ -32,6 +32,11 @@ export const getBill = async (id) => {
   return data.bill
 }
 
+export const logPrintBill = async (id) => {
+  const { data } = await api.post(`/billing/bills/${id}/print`)
+  return data
+}
+
 /**
  * Opens a bill at billStatus:'Draft' — patientId/visitId are the only
  * identity fields required; `visitId` must already belong to the

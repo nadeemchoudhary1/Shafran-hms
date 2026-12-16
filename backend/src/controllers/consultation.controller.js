@@ -54,3 +54,29 @@ export const amend = async (req, res, next) => {
     next(err);
   }
 };
+
+export const updatePatientReportConfig = async (req, res, next) => {
+  try {
+    const consultation = await consultationService.updatePatientReportConfig(
+      req.user,
+      req.params.id,
+      req.body,
+    );
+    sendSuccess(res, { data: { consultation } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getPatientReport = async (req, res, next) => {
+  try {
+    const report = await consultationService.getPatientConsultationReport(
+      req.user,
+      req.params.id,
+    );
+    sendSuccess(res, { data: { report } });
+  } catch (err) {
+    next(err);
+  }
+};
+

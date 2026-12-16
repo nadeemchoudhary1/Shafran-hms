@@ -61,6 +61,14 @@ export const getBillById = async (req, res, next) => {
   }
 };
 
+export const logPrintBill = async (req, res, next) => {
+  try {
+    sendSuccess(res, { data: await billService.logPrintBill(req.user, req.params.id) });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const createBill = async (req, res, next) => {
   try {
     sendSuccess(res, { statusCode: 201, data: { bill: await billService.createBill(req.body, req.user) } });

@@ -109,6 +109,15 @@ export const getBillById = async (actor, id) => {
   return bill;
 };
 
+export const logPrintBill = async (actor, id) => {
+  const bill = await Bill.findById(id);
+  if (!bill) throw new ApiError(404, 'Bill not found');
+  assertCanAccessBill(actor, bill);
+
+  auditLog('PRINT_BILL', { actorId: actor.id, billId: id, patientId: String(bill.patientId) });
+  return { printed: true };
+};
+
 // ---------------------------------------------------------------------------
 // Mutations
 // ---------------------------------------------------------------------------

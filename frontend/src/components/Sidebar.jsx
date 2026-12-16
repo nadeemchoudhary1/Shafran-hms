@@ -40,7 +40,7 @@ export default function Sidebar({ role, open, onClose }) {
           ))}
         </nav>
         <div className="px-4 py-4 border-t border-white/10 text-[11px] text-white/40">
-          {t('common.demoDataNotice')}
+          {new Date().getFullYear()} &copy; Shafran Medical Center. <br />All rights reserved.
         </div>
       </aside>
     </>

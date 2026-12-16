@@ -11,6 +11,15 @@ import { useToast } from '../../components/Toast.jsx'
 import { formatDateTime } from '../../utils/dates.js'
 import { useTranslation } from '../../i18n/I18nContext.jsx'
 
+export function getMedicineId(item) {
+  if (!item) return ''
+  const rawId = item.medicineId ?? item._id ?? item.id ?? item
+  if (typeof rawId === 'object' && rawId !== null) {
+    return String(rawId._id ?? rawId.id ?? '')
+  }
+  return String(rawId || '')
+}
+
 // Step 14E — real backend dispensing via POST /pharmacy/issues. There is
 // deliberately no batch picker: `createIssueSchema` only ever accepts
 // { medicineId, quantity } — the backend allocates FEFO
@@ -67,21 +76,48 @@ export default function PharmacyPrescriptionDetail() {
   const dispensable = ['Finalized', 'Partially Dispensed'].includes(rx.status)
 
   async function issueOne(item) {
+    const medId = getMedicineId(item)
+    if (!medId) {
+      push('Invalid medicine reference.', 'error')
+      return
+    }
+
     const remaining = Math.max(0, item.quantity - item.dispensedQuantity)
-    const qty = Number(quantities[item.medicineId] ?? remaining)
-    if (!qty || qty > remaining) return
-    setBusyMedicineId(item.medicineId)
+    const rawInput = quantities[medId]
+    const qty = Number(rawInput ?? remaining)
+
+    if (rawInput !== undefined && (rawInput.trim() === '' || isNaN(qty))) {
+      push(t('pharmacy.invalidQuantity'), 'error')
+      return
+    }
+
+    if (!Number.isInteger(qty) || qty <= 0) {
+      push(t('pharmacy.quantityMustBePositive'), 'error')
+      return
+    }
+
+    if (qty > remaining) {
+      push(t('pharmacy.quantityExceedsRemaining'), 'error')
+      return
+    }
+
+    setBusyMedicineId(medId)
     try {
       const issue = await pharmacyService.createMedicineIssue({
         prescriptionId: rx._id,
-        items: [{ medicineId: item.medicineId, quantity: qty }],
+        items: [{ medicineId: medId, quantity: qty }],
       })
-      const issuedForThis = issue.items.filter(i => String(i.medicineId) === item.medicineId).reduce((s, i) => s + i.issuedQuantity, 0)
+      const issuedForThis = issue.items.filter(i => getMedicineId(i) === medId).reduce((s, i) => s + i.issuedQuantity, 0)
       if (issuedForThis < qty) {
         push(`${item.name}: only ${issuedForThis} of ${qty} could be issued — insufficient stock.`, 'error')
       } else {
         push(`${item.name} issued to ${patient.name}.`, 'success')
       }
+      setQuantities(q => {
+        const copy = { ...q }
+        delete copy[medId]
+        return copy
+      })
       await load()
     } catch (err) {
       push(getErrorMessage(err), 'error')
@@ -119,10 +155,14 @@ export default function PharmacyPrescriptionDetail() {
           )}
 
           {rx.items.map(med => {
+            const medId = getMedicineId(med)
             const remaining = Math.max(0, med.quantity - med.dispensedQuantity)
-            const busy = busyMedicineId === String(med.medicineId)
+            const busy = busyMedicineId === medId
+            const rawInput = quantities[medId]
+            const val = rawInput ?? remaining
+
             return (
-              <div key={med._id} className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
+              <div key={med._id || medId} className="bg-surface border border-borderc rounded-xl p-5 shadow-card">
                 <div className="flex items-center justify-between mb-2">
                   <p className="font-medium text-ink">{med.name}</p>
                   <Badge tone={remaining === 0 ? 'success' : 'warning'}>{remaining === 0 ? 'Fully Issued' : `${remaining} remaining`}</Badge>
@@ -132,7 +172,14 @@ export default function PharmacyPrescriptionDetail() {
                 {dispensable && remaining > 0 ? (
                   <div className="grid sm:grid-cols-3 gap-3 items-end">
                     <Field label="Quantity">
-                      <Input type="number" min={1} max={remaining} value={quantities[med.medicineId] ?? remaining} onChange={e => setQuantities(q => ({ ...q, [med.medicineId]: e.target.value }))} />
+                      <Input
+                        type="number"
+                        min={1}
+                        max={remaining}
+                        step={1}
+                        value={val}
+                        onChange={e => setQuantities(q => ({ ...q, [medId]: e.target.value }))}
+                      />
                     </Field>
                     <Button disabled={busy} onClick={() => issueOne(med)}>{busy ? 'Issuing…' : 'Issue Medicine'}</Button>
                   </div>

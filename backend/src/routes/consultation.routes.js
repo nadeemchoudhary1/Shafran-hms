@@ -9,6 +9,7 @@ import {
   createConsultationSchema,
   updateConsultationSchema,
   amendConsultationSchema,
+  updatePatientReportConfigSchema,
 } from '../validators/consultation.validator.js';
 
 const router = Router();
@@ -29,6 +30,12 @@ router.get(
   consultationController.getById,
 );
 
+router.get(
+  '/:id/patient-report',
+  validate(idParamSchema),
+  consultationController.getPatientReport,
+);
+
 router.post(
   '/',
   requirePermission('consultations.create'),
@@ -41,6 +48,13 @@ router.patch(
   requirePermission('consultations.edit'),
   validate({ ...idParamSchema, ...updateConsultationSchema }),
   consultationController.update,
+);
+
+router.patch(
+  '/:id/patient-report-config',
+  requirePermission('consultations.edit'),
+  validate(updatePatientReportConfigSchema),
+  consultationController.updatePatientReportConfig,
 );
 
 router.patch(

@@ -39,3 +39,14 @@ export const amendConsultation = async (id, { reason, changes }) => {
   const { data } = await api.patch(`/consultations/${id}/amend`, { reason, changes })
   return data.consultation
 }
+
+export const updatePatientReportConfig = async (id, { sharedSections }) => {
+  const { data } = await api.patch(`/consultations/${id}/patient-report-config`, { sharedSections })
+  return data.consultation
+}
+
+export const getPatientConsultationReport = async (id) => {
+  const { data } = await api.get(`/consultations/${id}/patient-report`)
+  return data.report
+}
+

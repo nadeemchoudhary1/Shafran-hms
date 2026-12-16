@@ -55,3 +55,77 @@ body {
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: #E2E6E4; border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: #c9cfcc; }
+
+/* Print Styles */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  aside,
+  header,
+  nav,
+  button,
+  .no-print,
+  [role="dialog"] {
+    display: none !important;
+  }
+
+  .printable-bill,
+  .printable-patient-report {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .printable-bill table,
+  .printable-patient-report table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  .printable-bill th,
+  .printable-bill td,
+  .printable-patient-report th,
+  .printable-patient-report td {
+    border-bottom: 1px solid #d1d5db !important;
+    padding: 6px 8px !important;
+  }
+
+  .printable-bill-header,
+  .printable-report-header {
+    border-bottom: 2px solid #111827 !important;
+    padding-bottom: 12px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .printable-bill-footer,
+  .printable-report-footer {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
+
+@media screen {
+  .printable-bill,
+  .printable-patient-report {
+    display: none !important;
+  }
+}

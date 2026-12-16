@@ -112,3 +112,40 @@ export const amendConsultationSchema = {
       .refine((data) => Object.keys(data).length > 0, { message: 'No fields to amend' }),
   }),
 };
+
+export const ALLOWED_PATIENT_REPORT_SECTIONS = [
+  'patientInfo',
+  'visitInfo',
+  'medicalHistory',
+  'chiefComplaint',
+  'findings',
+  'diagnosis',
+  'prescription',
+  'labResults',
+  'radiology',
+  'treatmentPlan',
+  'followUp',
+  'doctorInfo',
+  'doctorNotes',
+];
+
+export const DEFAULT_PATIENT_REPORT_SECTIONS = [
+  'patientInfo',
+  'visitInfo',
+  'chiefComplaint',
+  'diagnosis',
+  'prescription',
+  'treatmentPlan',
+  'followUp',
+  'doctorInfo',
+];
+
+export const updatePatientReportConfigSchema = {
+  params: z.object({ id: objectId }),
+  body: z.object({
+    sharedSections: z
+      .array(z.enum(ALLOWED_PATIENT_REPORT_SECTIONS))
+      .transform((arr) => Array.from(new Set(arr))),
+  }),
+};
+
