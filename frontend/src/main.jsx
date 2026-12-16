@@ -11,7 +11,7 @@ import './index.css'
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <I18nProvider>
-      <BrowserRouter>
+      <BrowserRouter basename="/hospital">
         <StoreProvider>
           <AuthProvider>
             <ToastProvider>
