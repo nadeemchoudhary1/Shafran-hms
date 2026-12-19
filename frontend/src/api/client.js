@@ -9,8 +9,10 @@
 import { ApiError, NetworkError, TimeoutError } from './errors.js'
 import { translate } from '../i18n/I18nContext.jsx'
 //http://localhost:5000
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api').replace(/\/$/, '')
+// const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api').replace(/\/$/, '')
+
 // const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://shafran-hms.onrender.com/api').replace(/\/$/, '')
+const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://shafran-hms-sc6l.onrender.com/api').replace(/\/$/, '')
 const DEFAULT_TIMEOUT_MS = 20000
 
 // In-memory only — the access token is deliberately never written to
