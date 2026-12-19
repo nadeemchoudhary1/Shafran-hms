@@ -14,7 +14,7 @@
 # order and the first match wins.
 [[redirects]]
   from = "/api/*"
-  to = "https://shafran-hms.onrender.com/api/:splat"
+  to = "https://shafran-hms-sc6l.onrender.com/api/:splat"
   status = 200
   force = true
 
